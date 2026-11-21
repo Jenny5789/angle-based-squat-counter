@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Angle-Based Squat Counter README diagrams</title>
+<!--
+  README 도식 원본. <section id="이름"> 하나 = docs/images/이름.png 하나
+  렌더: render.ps1 (Edge headless로 #섹션id를 열어 캡처, 아래 여백 자동 제거, 폭 1500px)
+  스타일 규칙: 흰 바탕, 진한 초록 #0E4A2B 한 가지 색, 상자는 흰 바탕 + 회색 테두리,
+              초록 테두리는 결과 강조에만, 원 도형, 단계 번호, 회색 부제 없음, 줄간격 1.3
+  화면 캡처 원본: assets/ (images/ 원본에서 좌우 여백을 잘라 낸 것)
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #fff; }
+  body { width: 1000px; padding: 28px 0; font-family: "Malgun Gothic", "맑은 고딕", sans-serif; color: #1a1a1a; line-height: 1.3; }
+  section { display: none; }
+  section:target { display: block; }
+
+  .title { font-size: 30px; font-weight: 700; color: #0E4A2B; margin-bottom: 22px; }
+  .lane { font-size: 19px; font-weight: 700; color: #0E4A2B; margin: 4px 0 10px; }
+
+  .box { background: #fff; border: 2px solid #D9DEDB; border-radius: 12px; padding: 18px 20px; }
+  .box.final { border-color: #0E4A2B; }
+  .box h3 { font-size: 21px; font-weight: 700; color: #0E4A2B; margin-bottom: 8px; }
+  .box .tech { font-size: 17px; font-weight: 700; color: #1a1a1a; margin-bottom: 8px; }
+  .box p { font-size: 16px; color: #555; }
+  .mono { font-family: Consolas, "Malgun Gothic", monospace; }
+
+  .arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .arrow .lbl { font-size: 14px; font-weight: 700; color: #0E4A2B; margin-bottom: 4px; white-space: nowrap; }
+  .arrow .lbl2 { font-size: 13px; font-weight: 700; color: #0E4A2B; margin-top: 4px; white-space: nowrap; }
+  svg text { font-family: "Malgun Gothic", "맑은 고딕", sans-serif; }
+
+
+  /* 한 줄 흐름 격자: 본문 폭 1000px 기준 */
+  .g4 { display: grid; grid-template-columns: 1fr 48px 1fr 48px 1fr 48px 1fr; }
+  .g5 { display: grid; grid-template-columns: 1fr 44px 1fr 44px 1fr 44px 1fr 44px 1fr; }
+  .h150 .box { min-height: 150px; }
+  .g5 .box { padding: 18px 14px; }
+
+
+  /* 서비스 구조: 3단 열 구성 */
+  .tiers { display: grid; grid-template-columns: 1fr 110px 1fr 110px 1fr; align-items: stretch; }
+  .col { border: 2px solid #D9DEDB; border-radius: 14px; padding: 0 16px 4px; background: #fff; }
+  .col-head { border-bottom: 2px solid #D9DEDB; margin: 0 -16px 14px; padding: 16px 18px 12px; }
+  .col-head h3 { font-size: 21px; font-weight: 700; color: #0E4A2B; margin-bottom: 4px; }
+  .col-head .tech { font-size: 16px; font-weight: 700; color: #1a1a1a; }
+  .ibox { border: 2px solid #D9DEDB; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .ibox.final { border-color: #0E4A2B; }
+  .ibox h4 { font-size: 18px; font-weight: 700; color: #0E4A2B; margin-bottom: 6px; }
+  .ibox ul { list-style: none; }
+  .ibox li { font-size: 15px; color: #444; padding-left: 12px; position: relative; }
+  .ibox li::before { content: "-"; position: absolute; left: 0; color: #0E4A2B; }
+  .api { font-size: 13px; color: #1a1a1a; line-height: 1.45; }
+  .gut { position: relative; }
+  .garrow { position: absolute; left: 8px; right: 8px; display: flex; flex-direction: column; align-items: center; }
+  .garrow .lbl { font-size: 15px; font-weight: 700; color: #0E4A2B; }
+  .garrow .sub { font-size: 13px; color: #333; margin-bottom: 4px; white-space: nowrap; }
+  .bar { margin-top: 18px; border: 2px solid #0E4A2B; border-radius: 12px; padding: 14px; text-align: center; font-size: 17px; font-weight: 700; color: #0E4A2B; }
+
+  /* 처리 흐름: 단계(열) x 처리 주체(행) */
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+  .step { border: 2px solid #D9DEDB; border-radius: 12px; overflow: hidden; }
+  .step-head { font-size: 20px; font-weight: 700; color: #0E4A2B; padding: 14px 14px 12px; border-bottom: 2px solid #D9DEDB; }
+  .cell { padding: 10px 12px; border-bottom: 1px dashed #D9DEDB; }
+  .cell:last-child { border-bottom: none; }
+  .cell .who { font-size: 14px; font-weight: 700; color: #0E4A2B; margin-bottom: 4px; }
+  .cell p { font-size: 15px; color: #333; }
+  .cell p.api { margin-top: 6px; font-size: 12px; }
+  .c1 { height: 96px; } .c2 { height: 140px; } .c3 { height: 120px; } .c4 { height: 120px; }
+
+  /* 화면 모음 */
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 24px; }
+  .shot .frame { border: 1px solid #D9DEDB; border-radius: 10px; overflow: hidden; background: #0b0b0b; }
+  .shot img { display: block; width: 100%; aspect-ratio: 1192 / 762; object-fit: cover; object-position: top; }
+  .cap { margin-top: 10px; font-size: 22px; }  /* README에서 75% 폭으로 줄여 넣으므로 글자를 키움 */
+  .cap b { color: #0E4A2B; margin-right: 8px; }
+  .cap .t { font-weight: 700; margin-right: 10px; }
+  .cap .d { color: #555; }
+</style>
+</head>
+<body>
+
+<!-- 서비스 구조: 브라우저, Flask 요청 스레드, 캡처 스레드 3단 구성 -->
+<section id="system-flow">
+  <div class="tiers">
+    <div class="col">
+      <div class="col-head"><h3>브라우저</h3><div class="tech">HTML, CSS, JavaScript</div></div>
+      <div class="ibox"><h4>사용자</h4><ul><li><span class="mono">localhost:5000</span> 접속</li><li>카메라 측면에서 스쿼트</li></ul></div>
+      <div class="ibox"><h4>영상 표시</h4><ul><li>MJPEG 스트림 표시</li><li>영상 클릭 시 일시정지</li></ul></div>
+      <div class="ibox"><h4>상태 표시</h4><ul><li>100ms 간격 상태 요청</li><li>각도, 판정, 반복 횟수</li><li>안내 문구 자막</li></ul></div>
+      <div class="ibox"><h4>조작</h4><ul><li>NO-REP, 초기화</li><li>목표 횟수, 이름 입력</li><li>관절 표시 켜기, 끄기</li></ul></div>
+    </div>
+
+    <div class="gut">
+      <div class="garrow" style="top:150px"><span class="lbl">요청</span><span class="sub">영상, 상태, 조작</span>
+        <svg width="94" height="14"><line x1="0" y1="7" x2="82" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="80,1 94,7 80,13" fill="#0E4A2B"/></svg></div>
+      <div class="garrow" style="top:290px"><span class="lbl">응답</span><span class="sub">MJPEG, JSON</span>
+        <svg width="94" height="14"><line x1="12" y1="7" x2="94" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="14,1 0,7 14,13" fill="#0E4A2B"/></svg></div>
+    </div>
+
+    <div class="col">
+      <div class="col-head"><h3>Flask 요청 스레드</h3><div class="tech mono">app.py, threaded=True</div></div>
+      <div class="ibox"><h4>REST API</h4>
+        <p class="api mono">GET&nbsp; /video_feed<br>GET&nbsp; /api/data<br>POST /api/no-rep<br>POST /api/reset-counter<br>POST /api/set-goal<br>POST /api/set-athlete<br>POST /api/toggle-keypoints</p></div>
+      <div class="ibox"><h4>요청 처리</h4><ul><li>저장된 값만 반환</li><li>요청 처리 중 추론 없음</li></ul></div>
+      <div class="ibox final"><h4>공유 상태 (Lock)</h4><ul><li><span class="mono">latest_jpeg</span> 최신 프레임</li><li><span class="mono">current_data</span><br>각도, 판정, 횟수, 안내</li><li>DB 없음, 서버 메모리</li></ul></div>
+    </div>
+
+    <div class="gut">
+      <div class="garrow" style="top:465px"><span class="lbl">저장</span><span class="sub">최신 JPEG, 상태</span>
+        <svg width="94" height="14"><line x1="12" y1="7" x2="94" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="14,1 0,7 14,13" fill="#0E4A2B"/></svg></div>
+    </div>
+
+    <div class="col">
+      <div class="col-head"><h3>캡처 스레드</h3><div class="tech mono">capture_loop, GPU</div></div>
+      <div class="ibox"><h4>웹캠 캡처</h4><ul><li>OpenCV 프레임 읽기</li><li>10회 연속 실패 시<br>안내 프레임</li></ul></div>
+      <div class="ibox"><h4>포즈 추정</h4><ul><li>YOLOv8m-pose</li><li>관절 17개 좌표, 신뢰도</li><li>GPU 있으면 CUDA</li></ul></div>
+      <div class="ibox"><h4>각도, 반복 판정</h4><ul><li>엉덩이, 무릎, 발목 각도</li><li>120° / 130° 상태 머신</li><li>실패 시 안내 3초</li></ul></div>
+      <div class="ibox"><h4>실행 방식</h4><ul><li>서버 시작 시 모델 로드</li><li>스레드 1개에서<br>매 프레임 반복</li></ul></div>
+    </div>
+  </div>
+  <div class="bar">브라우저: 표시, 조작 전송&nbsp;&nbsp; | &nbsp;&nbsp;요청 스레드: 저장된 값 반환&nbsp;&nbsp; | &nbsp;&nbsp;캡처 스레드: 캡처, 추론, 판정</div>
+</section>
+
+<!-- 처리 흐름: 단계(열) x 처리 주체(행) -->
+<section id="process-flow">
+  <div class="steps">
+    <div class="step">
+      <div class="step-head">접속</div>
+      <div class="cell c1"><div class="who">사용자</div><p>브라우저로<br><span class="mono">localhost:5000</span> 접속</p></div>
+      <div class="cell c2"><div class="who">웹 화면</div><p>영상 연결<br>100ms 간격 상태 요청</p><p class="mono api">GET /video_feed<br>GET /api/data</p></div>
+      <div class="cell c3"><div class="who">요청 스레드</div><p>최신 JPEG, 상태 반환</p></div>
+      <div class="cell c4"><div class="who">캡처 스레드</div><p>서버 시작 시 실행<br>매 프레임 반복</p></div>
+    </div>
+    <div class="step">
+      <div class="step-head">위치 잡기</div>
+      <div class="cell c1"><div class="who">사용자</div><p>카메라 측면에 서기<br>엉덩이~발목 노출</p></div>
+      <div class="cell c2"><div class="who">웹 화면</div><p>안내 문구 자막 표시</p></div>
+      <div class="cell c3"><div class="who">요청 스레드</div><p>-</p></div>
+      <div class="cell c4"><div class="who">캡처 스레드</div><p>YOLOv8m-pose<br>관절 17개 검출<br>미검출 시 안내 문구</p></div>
+    </div>
+    <div class="step">
+      <div class="step-head">스쿼트</div>
+      <div class="cell c1"><div class="who">사용자</div><p>앉았다 일어서기</p></div>
+      <div class="cell c2"><div class="who">웹 화면</div><p>무릎 각도<br>깊음 / 얕음<br>최소, 최대 각도</p></div>
+      <div class="cell c3"><div class="who">요청 스레드</div><p>-</p></div>
+      <div class="cell c4"><div class="who">캡처 스레드</div><p>엉덩이, 무릎, 발목 각도<br>120° 기준<br>깊음 / 얕음</p></div>
+    </div>
+    <div class="step">
+      <div class="step-head">횟수 카운트</div>
+      <div class="cell c1"><div class="who">사용자</div><p>잘못된 카운트는<br>NO-REP</p></div>
+      <div class="cell c2"><div class="who">웹 화면</div><p>반복 횟수<br>진행률 막대</p></div>
+      <div class="cell c3"><div class="who">요청 스레드</div><p>마지막 1회 차감</p><p class="mono api">POST /api/no-rep</p></div>
+      <div class="cell c4"><div class="who">캡처 스레드</div><p>120° 이하 후<br>130° 복귀 시 +1회<br>실패 시 안내 3초</p></div>
+    </div>
+    <div class="step">
+      <div class="step-head">목표 달성</div>
+      <div class="cell c1"><div class="who">사용자</div><p>목표 변경, 초기화</p></div>
+      <div class="cell c2"><div class="who">웹 화면</div><p>미션 클리어 배너<br>2초 표시</p></div>
+      <div class="cell c3"><div class="who">요청 스레드</div><p>목표, 횟수 갱신</p><p class="mono api">POST /api/set-goal<br>POST /api/reset-counter</p></div>
+      <div class="cell c4"><div class="who">캡처 스레드</div><p>-</p></div>
+    </div>
+  </div>
+  <div class="bar">영상, 상태 요청은 캡처 스레드가 저장한 값만 반환&nbsp;&nbsp; | &nbsp;&nbsp;추론은 캡처 스레드에서만 실행</div>
+</section>
+
+<!-- 주요 기능: 무릎 각도 계산 -->
+<section id="angle-calc">
+  <div class="g4 h150">
+    <div class="box"><h3>포즈 추정</h3><div class="tech">YOLOv8m-pose</div><p>신뢰도 0.5 이상<br>관절 17개 좌표</p></div>
+    <div class="arrow"><svg width="40" height="14"><line x1="0" y1="7" x2="30" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="28,1 40,7 28,13" fill="#0E4A2B"/></svg></div>
+    <div class="box"><h3>관절 선택</h3><div class="tech">엉덩이, 무릎, 발목</div><p>좌우 각각 3개<br>신뢰도 0.5 미만 제외</p></div>
+    <div class="arrow"><svg width="40" height="14"><line x1="0" y1="7" x2="30" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="28,1 40,7 28,13" fill="#0E4A2B"/></svg></div>
+    <div class="box"><h3>각도 계산</h3><div class="tech">벡터 내적</div><p>무릎 기준 두 벡터<br>사이 각도</p></div>
+    <div class="arrow"><svg width="40" height="14"><line x1="0" y1="7" x2="30" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="28,1 40,7 28,13" fill="#0E4A2B"/></svg></div>
+    <div class="box final"><h3>무릎 각도</h3><div class="tech">좌우 평균</div><p>한쪽만 보이면<br>그쪽 값 사용</p></div>
+  </div>
+</section>
+
+<!-- 주요 기능: 반복 판정 상태 머신 -->
+<!-- 상자 중심 x: 82, 291, 500, 709, 918 (상자 폭 164.8px, 간격 44px) -->
+<section id="rep-state">
+  <div class="g5 h150">
+    <div class="box"><h3>UP</h3><div class="tech">서 있음</div><p>130° 미만 시<br>하강 시작</p></div>
+    <div class="arrow"><svg width="36" height="14"><line x1="0" y1="7" x2="26" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="24,1 36,7 24,13" fill="#0E4A2B"/></svg></div>
+    <div class="box"><h3>DESCENDING</h3><div class="tech">내려가는 중</div><p>120° 이하 도달 시<br>DOWN</p></div>
+    <div class="arrow"><svg width="36" height="14"><line x1="0" y1="7" x2="26" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="24,1 36,7 24,13" fill="#0E4A2B"/></svg></div>
+    <div class="box"><h3>DOWN</h3><div class="tech">깊이 충족</div><p>120° 초과 시<br>상승 시작</p></div>
+    <div class="arrow"><svg width="36" height="14"><line x1="0" y1="7" x2="26" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="24,1 36,7 24,13" fill="#0E4A2B"/></svg></div>
+    <div class="box"><h3>ASCENDING</h3><div class="tech">올라오는 중</div><p>130° 이상 도달 시<br>카운트</p></div>
+    <div class="arrow"><svg width="36" height="14"><line x1="0" y1="7" x2="26" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="24,1 36,7 24,13" fill="#0E4A2B"/></svg></div>
+    <div class="box final"><h3>+1회</h3><div class="tech">UP 복귀</div><p>반복 횟수 증가<br>목표 도달 시 배너</p></div>
+  </div>
+  <svg width="1000" height="104" style="display:block">
+    <path d="M291 0 V40 H82 V14" stroke="#0E4A2B" stroke-width="3" stroke-dasharray="8 6" fill="none"/>
+    <polygon points="75,16 89,16 82,2" fill="#0E4A2B"/>
+    <text x="187" y="68" font-size="16" font-weight="700" fill="#0E4A2B" text-anchor="middle">120° 전에 130° 이상 복귀</text>
+    <text x="187" y="92" font-size="16" fill="#333" text-anchor="middle">카운트 없음, "더 깊이 앉으세요"</text>
+    <path d="M709 0 V40 H500 V14" stroke="#0E4A2B" stroke-width="3" stroke-dasharray="8 6" fill="none"/>
+    <polygon points="493,16 507,16 500,2" fill="#0E4A2B"/>
+    <text x="605" y="68" font-size="16" font-weight="700" fill="#0E4A2B" text-anchor="middle">130° 전에 120° 이하 재하강</text>
+    <text x="605" y="92" font-size="16" fill="#333" text-anchor="middle">카운트 없음, "완전히 일어선 후 다시 앉으세요"</text>
+  </svg>
+</section>
+
+<!-- 문제 해결: 카운팅 기준 변경 -->
+<section id="trial-counting">
+  <div style="display:grid; grid-template-columns: 1fr 120px 1fr;">
+    <div class="box"><h3>Before</h3>
+      <p class="mono" style="color:#1a1a1a">골반 y ≥ 무릎 y → DOWN</p>
+      <p class="mono" style="color:#1a1a1a; margin-top:6px">골반 y &lt; 무릎 y → +1회</p>
+      <p style="margin-top:8px">→ 화면 좌표 높이 비교, 경계 1개</p>
+      <p style="margin-top:2px">→ 카메라 거리, 각도에 영향</p>
+    </div>
+    <div class="arrow"><span class="lbl">기준 변경</span><svg width="96" height="14"><line x1="0" y1="7" x2="84" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="82,1 96,7 82,13" fill="#0E4A2B"/></svg></div>
+    <div class="box final"><h3>After</h3>
+      <p class="mono" style="color:#1a1a1a">무릎 각도 ≤ 120° → DOWN</p>
+      <p class="mono" style="color:#1a1a1a; margin-top:6px">무릎 각도 ≥ 130° → +1회</p>
+      <p style="margin-top:8px">→ 각도 값으로 기준 조절</p>
+      <p style="margin-top:2px">→ 두 기준 사이 간격으로 중복 카운트 방지</p>
+    </div>
+  </div>
+</section>
+
+<!-- 문제 해결: 캡처, 추론 스레드 분리 -->
+<section id="trial-thread">
+  <div style="display:grid; grid-template-columns: 1fr 120px 1fr;">
+    <div class="box"><h3>Before</h3>
+      <p class="mono" style="color:#1a1a1a">GET /video_feed</p>
+      <p style="margin-top:6px">→ 요청 스레드 안에서 캡처 + 추론</p>
+      <p style="margin-top:2px">→ 연결마다 추론 반복, 다른 요청 지연</p>
+      <div class="tech" style="margin-top:18px">부하 시 스트림 멈춤</div>
+    </div>
+    <div class="arrow"><span class="lbl">스레드 분리</span><svg width="96" height="14"><line x1="0" y1="7" x2="84" y2="7" stroke="#0E4A2B" stroke-width="3"/><polygon points="82,1 96,7 82,13" fill="#0E4A2B"/></svg></div>
+    <div class="box final"><h3>After</h3>
+      <p class="mono" style="color:#1a1a1a">capture_loop (스레드 1개)</p>
+      <p style="margin-top:6px">→ 캡처 + 추론 후 최신 JPEG, 상태 저장</p>
+      <p style="margin-top:2px">→ 요청은 저장된 값만 반환 (Lock)</p>
+      <div class="tech" style="margin-top:18px">동시 요청 시 스트림 유지</div>
+    </div>
+  </div>
+</section>
+
+<!-- 주요 화면 -->
+<section id="screens">
+  <div class="shots">
+    <div class="shot"><div class="frame"><img src="assets/idle.png" alt=""></div>
+      <div class="cap"><b>1</b><span class="t">대기</span><span class="d">사람 미검출 시 "카메라 앞에 서주세요"</span></div></div>
+    <div class="shot"><div class="frame"><img src="assets/squat-demo.png" alt=""></div>
+      <div class="cap"><b>2</b><span class="t">스쿼트 판정</span><span class="d">무릎 각도, 깊음 / 얕음, 반복 횟수</span></div></div>
+    <div class="shot"><div class="frame"><img src="assets/pose-skeleton.png" alt=""></div>
+      <div class="cap"><b>3</b><span class="t">관절 표시</span><span class="d">POSE: ON, 관절과 스켈레톤 표시</span></div></div>
+    <div class="shot"><div class="frame"><img src="assets/mission-clear.png" alt=""></div>
+      <div class="cap"><b>4</b><span class="t">목표 달성</span><span class="d">목표 횟수 도달 시 배너 2초 표시</span></div></div>
+  </div>
+</section>
+
+</body>
+</html>
