@@ -4,11 +4,13 @@
 """
 
 import time
+from collections import deque
+from statistics import median
 
-# 반복은 엉덩이가 무릎 높이 아래로 내려갔다가 다시 일어서면 1회로 센다.
+# 엉덩이가 무릎 높이 근처까지 내려가는 순간 1회로 세고, 일어서야 다음 횟수를 센다.
 # 값은 SquatAnalyzer.hip_height: (무릎 y - 엉덩이 y) / 허벅지 길이
-HIP_DOWN = 0.0     # 이하면 앉음 인정 (엉덩이가 무릎과 같거나 아래)
-HIP_BOTTOM_EXIT = 0.1  # 이보다 올라와야 상승 시작 (경계에서 흔들림 방지)
+HIP_DOWN = 0.2     # 이하면 앉음 인정 (엉덩이가 무릎 높이 근처: 허벅지가 수평에서 약 12도 이내)
+HIP_BOTTOM_EXIT = 0.3  # 이보다 올라와야 상승 시작 (경계에서 흔들림 방지)
 HIP_UP = 0.8       # 이상이면 선 자세 (허벅지가 수직에서 약 37도 이내)
 
 # 얕은 시도/덜 일어선 시도처럼 순간적인 문제의 안내 문구 표시 시간
@@ -19,7 +21,19 @@ TRANSIENT_GUIDANCE_SECONDS = 3.0
 STANDING_FRAMES_TO_START = 3
 LOST_RESET_SECONDS = 1.0
 
+# 선 자세(허벅지가 거의 수직)로 볼 조건. 이때의 허벅지 길이를 기준으로 저장해,
+# 대각선에서 앉을 때 허벅지가 짧게 보여도 같은 기준으로 깊이를 잰다
+STANDING_RATIO = 0.9
+STANDING_ANGLE = 150.0
+CALIBRATION_WEIGHT = 0.3   # 새로 선 자세를 볼 때마다 기준을 갱신하는 비율
+
+# 선 자세의 어깨 너비 / 몸통 길이가 이보다 크면 정면에 가깝다고 판단
+# (대략 정면 기준 45도 미만. 영상으로 조정 필요)
+MAX_SHOULDER_RATIO = 0.5
+ORIENTATION_FRAMES = 5
+
 GUIDANCE_STAND_FIRST = '똑바로 선 자세에서 시작하세요'
+GUIDANCE_TURN = '몸을 옆으로 돌려주세요'
 GUIDANCE_SHALLOW = '엉덩이를 무릎 아래까지 내리세요'
 GUIDANCE_NOT_STANDING = '완전히 일어선 후 다시 앉으세요'
 GUIDANCE_NO_PERSON = '카메라 앞에 서주세요'
@@ -44,6 +58,7 @@ class SquatSession:
         self.depth_state = 'READY'
         self.hip_height = None
         self.knee_point = None
+        self.side = None
         self.confidence = 0
         self.guidance = ''
         self.frame_count = 0
@@ -88,23 +103,43 @@ class SquatSession:
         height = angles.get('hip_height')
         self.hip_height = height
         self.knee_point = angles.get('knee_point')
+        self.side = angles.get('side') or self.side  # 다음 프레임에도 같은 다리 우선
 
-        # 화면 판정은 실제 카운트와 같은 기준(HIP_DOWN)으로 둘로만 나눔
         if height is None:
             self.depth_state = 'UNKNOWN'
             self._standing_frames = 0
             self.counter_state = 'UNKNOWN'
             self.guidance = GUIDANCE_NO_LEGS
             return
-        self.depth_state = 'DEEP' if height <= HIP_DOWN else 'SHALLOW'
 
         now = self._clock()
         if self._last_seen is not None and now - self._last_seen > LOST_RESET_SECONDS:
             self._disarm()
         self._last_seen = now
 
+        standing = height >= STANDING_RATIO and average >= STANDING_ANGLE
+        thigh = angles.get('thigh_length')
+        if standing:
+            self._calibrate(thigh)
+            self._watch_orientation(angles.get('shoulder_ratio'))
+        if thigh and self._standing_thigh:
+            # 지금 보이는 길이가 아니라 선 자세의 허벅지 길이로 나눈 값으로 변환
+            height *= thigh / self._standing_thigh
+        self.hip_height = height
+        # 화면 판정은 실제 카운트와 같은 기준(HIP_DOWN)으로 둘로만 나눔
+        # 초록(DEEP)은 카운트가 되는 상태에서만: 선 자세 확인 전에는 켜지 않음
+        self.depth_state = 'DEEP' if self.armed and height <= HIP_DOWN else 'SHALLOW'
+
+        if standing and self.facing_front:
+            self.armed = False
+            self._standing_frames = 0
+            self.rep_state = 'UP'
+            self.counter_state = 'READY'
+            self.guidance = GUIDANCE_TURN
+            return
+
         if not self.armed:
-            self._standing_frames = self._standing_frames + 1 if height >= HIP_UP else 0
+            self._standing_frames = self._standing_frames + 1 if standing else 0
             self.armed = self._standing_frames >= STANDING_FRAMES_TO_START
             self.counter_state = 'UP' if self.armed else 'READY'
             self.guidance = '' if self.armed else GUIDANCE_STAND_FIRST
@@ -114,27 +149,26 @@ class SquatSession:
         self.guidance = self._active_transient_guidance()
 
     def update_height(self, height):
-        """4단계 상태 머신(UP -> DESCENDING -> DOWN -> ASCENDING -> UP)으로 반복을
-        카운트한다. 깊이를 못 채우고 올라오거나 다 일어서지 않고 다시 내려가면
-        안내 문구를 띄운다."""
+        """4단계 상태 머신(UP -> DESCENDING -> DOWN -> ASCENDING -> UP). 앉음 깊이에
+        닿는 순간 1회로 세고, 완전히 일어서야 다음 횟수를 셀 수 있다. 깊이를 못
+        채우고 올라오거나 다 일어서지 않고 다시 내려가면 안내 문구를 띄운다."""
         if self.rep_state == 'UP':
             if height < HIP_UP:
                 self.rep_state = 'DESCENDING'
         if self.rep_state == 'DESCENDING':
             if height <= HIP_DOWN:
+                self.rep_count += 1
                 self.rep_state = 'DOWN'
             elif height >= HIP_UP:
                 self._set_transient_guidance(GUIDANCE_SHALLOW)
                 self.rep_state = 'UP'
         elif self.rep_state == 'DOWN':
-            if height >= HIP_UP:  # 프레임 사이에 한 번에 일어선 경우
-                self.rep_count += 1
+            if height >= HIP_UP:
                 self.rep_state = 'UP'
             elif height > HIP_BOTTOM_EXIT:
                 self.rep_state = 'ASCENDING'
         elif self.rep_state == 'ASCENDING':
             if height >= HIP_UP:
-                self.rep_count += 1
                 self.rep_state = 'UP'
             elif height <= HIP_DOWN:
                 self._set_transient_guidance(GUIDANCE_NOT_STANDING)
@@ -153,6 +187,8 @@ class SquatSession:
             'confidence': self.confidence,
             'hip_height': self.hip_height,
             'knee_point': self.knee_point,
+            'side': self.side,
+            'shoulder_ratio': median(self._shoulders) if self._shoulders else None,
             'rep_count': self.rep_count,
             'rep_target': self.rep_target,
             'counter_state': self.counter_state,
@@ -161,8 +197,27 @@ class SquatSession:
             'athlete_name': self.athlete_name,
         }
 
+    @property
+    def facing_front(self):
+        """최근 선 자세들로 볼 때 정면에 가깝게 서 있는지"""
+        return bool(self._shoulders) and median(self._shoulders) > MAX_SHOULDER_RATIO
+
+    def _calibrate(self, thigh):
+        if not thigh:
+            return
+        if self._standing_thigh is None:
+            self._standing_thigh = thigh
+        else:
+            self._standing_thigh += CALIBRATION_WEIGHT * (thigh - self._standing_thigh)
+
+    def _watch_orientation(self, ratio):
+        if ratio is not None:
+            self._shoulders.append(ratio)
+
     def _disarm(self):
         self.armed = False
+        self._standing_thigh = None
+        self._shoulders = deque(maxlen=ORIENTATION_FRAMES)
         self._standing_frames = 0
         self.rep_state = 'UP'
 

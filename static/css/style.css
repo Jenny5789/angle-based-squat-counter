@@ -152,8 +152,12 @@ body[data-mode="athlete"] .judge-only { display: none; }
 }
 .knee { font-weight: 800; color: var(--muted); }
 .knee strong { color: var(--text); font-size: 2.2rem; margin-left: 0.4rem; }
+.knee small { margin-left: 0.6rem; font-size: 0.9rem; white-space: nowrap; }
+.knee small b { color: var(--text); }
 .squat-status { color: var(--yellow); font-weight: 900; font-size: 2rem; }
 .squat-status.big { font-size: 2.8rem; }
+.tuning { color: var(--muted); font-size: 0.85rem; text-align: center; }
+.tuning strong { color: var(--text); }
 .video-controls { display: flex; gap: 0.6rem; }
 .ctrl-btn { flex: 1; padding: 0.55rem; background: #2b2f32; border: 1px solid var(--border); border-radius: 8px; font-weight: 700; }
 .hint { color: var(--muted); font-size: 0.85rem; text-align: center; }
@@ -194,6 +198,13 @@ body[data-mode="athlete"] .judge-only { display: none; }
 .cheer-title { color: var(--yellow); font-size: clamp(2rem, 4vw, 3.4rem); font-weight: 900; }
 .cheer-text { color: #d9dcdf; margin-top: 0.4rem; font-size: 1.1rem; }
 
+.action-gold { border-color: var(--yellow); color: var(--yellow); }
+.action-gold[aria-pressed="true"] { background: var(--yellow); color: #111; }
+.action-call { display: flex; align-items: center; justify-content: center; gap: 0.6rem; border-color: var(--text); }
+.action-call svg { width: 1.4em; height: 1.4em; flex: none; }
+.action-call[aria-pressed="true"] { background: var(--text); color: #111; animation: calling 1.2s ease-in-out infinite; }
+@keyframes calling { 50% { opacity: 0.6; } }
+
 /* 목표 달성 배너 */
 .unbroken-banner {
     position: fixed;
@@ -223,5 +234,5 @@ body[data-mode="athlete"] .judge-only { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .reps strong.pulse { animation: none; }
+    .reps strong.pulse, .action-call[aria-pressed="true"] { animation: none; }
 }

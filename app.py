@@ -113,7 +113,7 @@ def process_frame():
     with current_session() as session:
         landmarks = inference_thread.submit(estimate_landmarks, frame).result()
 
-        session.process(analyzer.analyze(landmarks) if landmarks else None)
+        session.process(analyzer.analyze(landmarks, session.side) if landmarks else None)
         data = session.to_dict()
 
     data['keypoints'] = [

@@ -73,9 +73,12 @@
                 </div>
 
                 <div class="camera-foot">
-                    <span class="knee">KNEE ANGLE <strong id="angle">--°</strong></span>
+                    <span class="knee">KNEE ANGLE <strong id="angle">--°</strong>
+                        <small>L <b id="left-angle">--</b> · R <b id="right-angle">--</b></small></span>
                     <span class="squat-status js-status">--</span>
                 </div>
+
+                <p class="tuning judge-only">DEPTH <strong id="tune-depth">--</strong> (0.20 이하 통과) · FACING <strong id="tune-facing">--</strong> (0.50 이하 옆)</p>
 
                 <div class="video-controls">
                     <button id="pause-btn" class="ctrl-btn">⏸ PAUSE</button>
@@ -114,6 +117,11 @@
                     <button id="add-rep-btn" class="action action-yellow">⊕ REP +1</button>
                 </div>
                 <button id="reset-btn" class="action action-outline">↻ RESET COUNTER</button>
+                <button id="unbroken-btn" class="action action-outline action-gold" aria-pressed="false">✔ UNBROKEN 달성</button>
+                <button id="judge-call-btn" class="action action-outline action-call" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3M20 18a4 4 0 0 1-4 3h-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="3" y="13" width="4" height="6" rx="1.5" fill="currentColor"/><rect x="17" y="13" width="4" height="6" rx="1.5" fill="currentColor"/></svg>
+                    <span id="judge-call-label">CALL HEAD JUDGE</span>
+                </button>
             </aside>
 
             <!-- 선수 모드 -->
@@ -137,7 +145,7 @@
 
     <!-- 목표 횟수 달성 축하 배너 (2초간 표시) -->
     <div id="unbroken-banner" class="unbroken-banner" hidden>
-        <div class="unbroken-text">미션 클리어!</div>
+        <div class="unbroken-text" id="unbroken-title">미션 클리어!</div>
         <div class="unbroken-sub" id="unbroken-sub"></div>
     </div>
 

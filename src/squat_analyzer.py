@@ -15,6 +15,7 @@ class SquatAnalyzer:
     LEFT_ANKLE = 15
     RIGHT_ANKLE = 16
 
+    SIDE_SWITCH_MARGIN = 0.15  # 반대쪽 다리가 이만큼 더 잘 보여야 기준 다리를 바꿈
     MIN_KNEE_ANGLE = 30.0  # 이보다 작은 무릎 각도는 사람의 스쿼트로 보지 않음
     
     def __init__(self):
@@ -88,7 +89,28 @@ class SquatAnalyzer:
             return None
         return (knee['y'] - hip['y']) / thigh
 
-    def calculate_knee_angle(self, landmarks):
+    def shoulder_ratio(self, landmarks):
+        """어깨 너비 / 몸통 길이. 몸이 향한 방향의 대략적인 지표.
+
+        선 자세에서 정면이면 약 0.75, 옆으로 돌수록 0에 가까워진다.
+        양 어깨나 엉덩이가 안 보이면 None.
+        """
+        def visible(i):
+            return landmarks[i]['confidence'] >= self.confidence_threshold
+
+        shoulders = [landmarks[i] for i in (self.LEFT_SHOULDER, self.RIGHT_SHOULDER) if visible(i)]
+        hips = [landmarks[i] for i in (self.LEFT_HIP, self.RIGHT_HIP) if visible(i)]
+        if len(shoulders) < 2 or not hips:
+            return None
+        left, right = shoulders
+        torso = math.hypot(
+            (left['x'] + right['x']) / 2 - sum(p['x'] for p in hips) / len(hips),
+            (left['y'] + right['y']) / 2 - sum(p['y'] for p in hips) / len(hips))
+        if torso == 0:
+            return None
+        return math.hypot(left['x'] - right['x'], left['y'] - right['y']) / torso
+
+    def calculate_knee_angle(self, landmarks, preferred_side=None):
         """
         무릎 각도와 엉덩이 높이 계산
 
@@ -117,7 +139,9 @@ class SquatAnalyzer:
             angles[side] = self._leg_angle(hip, knee, ankle)
             if angles[side] is not None:
                 score = min(hip['confidence'], knee['confidence'], ankle['confidence'])
-                usable.append((score, angles[side], hip, knee))
+                if side == preferred_side:
+                    score += self.SIDE_SWITCH_MARGIN
+                usable.append((score, angles[side], hip, knee, side))
 
         result = {
             'left_knee_angle': angles['left'],
@@ -125,12 +149,16 @@ class SquatAnalyzer:
             'average_knee_angle': None,
             'hip_height': None,
             'knee_point': None,
+            'side': None,
+            'thigh_length': None,
+            'shoulder_ratio': self.shoulder_ratio(landmarks),
         }
         if usable:
-            _, angle, hip, knee = max(usable, key=lambda leg: leg[0])
+            _, angle, hip, knee, result['side'] = max(usable, key=lambda leg: leg[0])
             result['average_knee_angle'] = angle
             result['hip_height'] = self.hip_height(hip, knee)
             result['knee_point'] = (knee['x'], knee['y'])
+            result['thigh_length'] = math.hypot(hip['x'] - knee['x'], hip['y'] - knee['y'])
         return result
 
     def judge_squat_depth(self, average_angle):
@@ -174,7 +202,7 @@ class SquatAnalyzer:
                 'description': f'❌ 얕은 깊이 ({average_angle:.1f}°)'
             }
     
-    def analyze(self, landmarks):
+    def analyze(self, landmarks, preferred_side=None):
         """
         전체 분석 (각도 계산 + 판정)
         
@@ -184,7 +212,7 @@ class SquatAnalyzer:
                 'verdict': {...}
             }
         """
-        knee_angles = self.calculate_knee_angle(landmarks)
+        knee_angles = self.calculate_knee_angle(landmarks, preferred_side)
         
         if knee_angles is None:
             return {

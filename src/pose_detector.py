@@ -51,7 +51,13 @@ class PoseDetector:
             keypoints = results[0].keypoints.data  # (1, 17, 3) 형태
             
             if keypoints is not None and len(keypoints) > 0:
-                for point in keypoints[0]:
+                # 여러 명이 보이면 화면에서 가장 큰 사람(선수)을 선택
+                person = 0
+                boxes = getattr(results[0], 'boxes', None)
+                if boxes is not None and len(boxes) > 1:
+                    xyxy = boxes.xyxy
+                    person = int(((xyxy[:, 2] - xyxy[:, 0]) * (xyxy[:, 3] - xyxy[:, 1])).argmax())
+                for point in keypoints[person]:
                     landmarks.append({
                         'x': float(point[0].item()) if hasattr(point[0], 'item') else float(point[0]),
                         'y': float(point[1].item()) if hasattr(point[1], 'item') else float(point[1]),

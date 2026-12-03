@@ -16,12 +16,18 @@ const state = {
     guidance: '',
     bib: '',
     keypoints: [],
-    kneePoint: null,
+    side: null,
+    hipHeight: null,
+    facing: null,
+    leftKnee: 0,
+    rightKnee: 0,
     showKeypoints: true,
     isPaused: false,
     cameraRun: 0,       // 카메라를 켤 때마다 증가: 이전 전송 루프를 끝내는 용도
     cameraOn: false,
     starting: false,
+    unbroken: false,    // 심판이 UNBROKEN 달성을 선언
+    judgeCalled: false, // 헤드 저지 호출 표시
     celebratedAt: 0,    // 목표 달성 배너를 이미 띄운 횟수
 };
 
@@ -82,7 +88,11 @@ function applyData(data) {
     state.guidance = data.guidance || '';
     state.bib = data.athlete_name || '';
     state.keypoints = data.keypoints || [];
-    state.kneePoint = data.knee_point || null;
+    state.hipHeight = data.knee_angle ? data.hip_height : null;
+    state.facing = data.shoulder_ratio;
+    state.leftKnee = data.left_knee || 0;
+    state.rightKnee = data.right_knee || 0;
+    state.side = data.knee_angle ? data.side : null;  // 다리를 놓치면 표시도 숨김
     render();
 }
 
@@ -136,6 +146,7 @@ async function startCamera() {
     $('start-btn').hidden = true;
     render();
     frameLoop(state.cameraRun);
+    animatePose(state.cameraRun);
 }
 
 function stopCamera() {
@@ -144,7 +155,7 @@ function stopCamera() {
     video.srcObject = null;
     Object.assign(state, {
         cameraOn: false, isPaused: false, angle: 0, depth: 'READY',
-        counterState: 'IDLE', guidance: '', keypoints: [], kneePoint: null,
+        counterState: 'IDLE', guidance: '', keypoints: [], side: null, hipHeight: null, facing: null, leftKnee: 0, rightKnee: 0,
     });
     state.cameraRun += 1;
     $('start-btn').hidden = false;
@@ -182,7 +193,6 @@ async function frameLoop(run) {
             const data = await response.json();
             if (run === state.cameraRun && !state.isPaused) {
                 applyData(data);
-                drawPose();
                 setLink('LIVE');
             }
             delay = Math.max(0, MIN_FRAME_INTERVAL - (performance.now() - started));
@@ -200,54 +210,154 @@ async function frameLoop(run) {
 // 4. 그리기
 // ============================================================================
 
-// COCO 17개 관절의 연결선
-const SKELETON = [
-    [0, 1], [0, 2], [1, 3], [2, 4], [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
-    [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
-];
+// 스쿼트 판정에 필요한 몸통과 다리만 그린다 (얼굴, 팔은 생략). COCO 인덱스
+const SIDES = {
+    left: { shoulder: 5, hip: 11, knee: 13, ankle: 15 },
+    right: { shoulder: 6, hip: 12, knee: 14, ankle: 16 },
+};
+const FOLLOW_MS = 60;  // 새 좌표를 따라가는 시간: 프레임 사이를 부드럽게 이어 줌
 
-function drawPose() {
+let shownPoints = [];  // 화면에 그려진 좌표 (목표 좌표를 향해 조금씩 이동)
+let lastDraw = 0;
+
+function drawPose(now = performance.now()) {
     const canvas = $('pose-overlay');
-    // 좌표는 전송한 프레임 기준이므로 캔버스도 같은 크기로 맞춘다
-    canvas.width = sendCanvas.width;
-    canvas.height = sendCanvas.height;
+    const video = $('video-feed');
+    // 영상 원본 크기로 그려야 선이 선명함. 좌표는 전송한 프레임 기준이라 배율 적용
+    const width = video.videoWidth || sendCanvas.width;
+    const height = video.videoHeight || sendCanvas.height;
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    }
     const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, width, height);
 
-    // 무릎 높이 기준선: 엉덩이가 이 선까지 내려가면 초록색
-    if (state.kneePoint) {
+    const follow = Math.min(1, (now - lastDraw) / FOLLOW_MS);
+    lastDraw = now;
+    const ratio = width / sendCanvas.width;
+    shownPoints = state.keypoints.map(([x, y, confidence], i) => {
+        const target = { x: x * ratio, y: y * ratio, visible: confidence >= 0.5 };
+        const old = shownPoints[i];
+        if (!old?.visible || !target.visible) return target;
+        return { x: old.x + (target.x - old.x) * follow, y: old.y + (target.y - old.y) * follow, visible: true };
+    });
+
+    const side = SIDES[state.side];
+    if (!side || !shownPoints.length) return;
+
+    const unit = Math.max(width, height) / 640;  // 해상도에 비례한 굵기
+    const accent = state.depth === 'DEEP' ? '#17c964' : '#ffcb1f';
+    const [shoulder, hip, knee, ankle] =
+        [side.shoulder, side.hip, side.knee, side.ankle].map((i) => shownPoints[i]);
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 무릎 높이 기준선: 엉덩이 주변에만 짧게
+    if (hip?.visible && knee?.visible) {
+        const reach = Math.hypot(hip.x - knee.x, hip.y - knee.y);
         ctx.save();
-        ctx.strokeStyle = state.depth === 'DEEP' ? '#17c964' : '#ef4444';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([12, 8]);
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 1.5 * unit;
+        ctx.setLineDash([7 * unit, 6 * unit]);
         ctx.beginPath();
-        ctx.moveTo(0, state.kneePoint[1]);
-        ctx.lineTo(canvas.width, state.kneePoint[1]);
+        ctx.moveTo(Math.min(hip.x, knee.x) - reach * 0.35, knee.y);
+        ctx.lineTo(Math.max(hip.x, knee.x) + reach * 0.35, knee.y);
         ctx.stroke();
         ctx.restore();
     }
 
     if (!state.showKeypoints) return;
 
-    const points = state.keypoints;
-    const visible = (i) => points[i] && points[i][2] >= 0.5;
+    // 반대쪽 다리를 먼저 흐리게, 판정에 쓰는 다리를 그 위에 또렷하게
+    const other = state.side === 'left' ? SIDES.right : SIDES.left;
+    drawLeg(ctx, other, unit, accent, false);
+    drawLeg(ctx, side, unit, accent, true);
 
-    ctx.strokeStyle = '#ffcb1f';
-    ctx.lineWidth = 3;
-    for (const [a, b] of SKELETON) {
-        if (!visible(a) || !visible(b)) continue;
-        ctx.beginPath();
-        ctx.moveTo(points[a][0], points[a][1]);
-        ctx.lineTo(points[b][0], points[b][1]);
-        ctx.stroke();
+    if (hip?.visible && knee?.visible && ankle?.visible) drawKneeAngle(ctx, hip, knee, ankle, unit, accent);
+}
+
+/** 한쪽의 어깨-엉덩이-무릎-발목. primary: 판정 기준 다리 */
+function drawLeg(ctx, side, unit, accent, primary) {
+    const chain = [side.shoulder, side.hip, side.knee, side.ankle].map((i) => shownPoints[i]);
+    const segments = chain.slice(1).map((end, i) => [chain[i], end])
+        .filter(([from, to]) => from?.visible && to?.visible);
+    const scale = primary ? 1 : 0.75;
+
+    ctx.save();
+    ctx.globalAlpha = primary ? 1 : 0.6;
+    // 어두운 테두리 위에 선: 밝은 배경에서도 또렷함. 반대쪽은 하늘색으로 구분
+    for (const [color, thickness] of [['rgba(0, 0, 0, 0.45)', 7], [primary ? '#ffffff' : '#5ac8fa', 3]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = thickness * unit * scale;
+        for (const [from, to] of segments) {
+            ctx.beginPath();
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(to.x, to.y);
+            ctx.stroke();
+        }
     }
 
-    ctx.fillStyle = '#17c964';
-    points.forEach((point, i) => {
-        if (!visible(i)) return;
+    chain.forEach((point, i) => {
+        if (!point?.visible) return;
+        const isHip = i === 1 && primary;
         ctx.beginPath();
-        ctx.arc(point[0], point[1], 5, 0, Math.PI * 2);
+        ctx.arc(point.x, point.y, (isHip ? 7 : 5) * unit * scale, 0, Math.PI * 2);
+        ctx.fillStyle = isHip ? accent : '#111214';
         ctx.fill();
+        ctx.lineWidth = 2 * unit * scale;
+        ctx.strokeStyle = isHip ? '#ffffff' : primary ? accent : '#5ac8fa';
+        ctx.stroke();
     });
+    ctx.restore();
+}
+
+/** 무릎 각도를 호와 라벨로 표시 */
+function drawKneeAngle(ctx, hip, knee, ankle, unit, accent) {
+    const start = Math.atan2(hip.y - knee.y, hip.x - knee.x);
+    let sweep = Math.atan2(ankle.y - knee.y, ankle.x - knee.x) - start;
+    sweep = Math.atan2(Math.sin(sweep), Math.cos(sweep));  // 안쪽 각도 (-180 ~ 180도)
+    const radius = 24 * unit;
+
+    ctx.beginPath();
+    ctx.moveTo(knee.x, knee.y);
+    ctx.arc(knee.x, knee.y, radius, start, start + sweep, sweep < 0);
+    ctx.closePath();
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = accent;
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(knee.x, knee.y, radius, start, start + sweep, sweep < 0);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2 * unit;
+    ctx.stroke();
+
+    // 라벨은 각도의 반대편(다리 바깥)에 배치
+    const label = `${Math.round(Math.abs(sweep) * 180 / Math.PI)}°`;
+    const away = start + sweep / 2 + Math.PI;
+    const x = knee.x + Math.cos(away) * 42 * unit;
+    const y = knee.y + Math.sin(away) * 42 * unit;
+    ctx.font = `800 ${15 * unit}px "Segoe UI", sans-serif`;
+    const boxWidth = ctx.measureText(label).width + 14 * unit;
+    ctx.fillStyle = 'rgba(17, 18, 20, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(x - boxWidth / 2, y - 12 * unit, boxWidth, 24 * unit, 12 * unit);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y + unit);
+}
+
+/** 카메라가 켜져 있는 동안 화면 주사율에 맞춰 다시 그림 */
+function animatePose(run) {
+    if (run !== state.cameraRun) return;
+    if (!state.isPaused) drawPose();
+    requestAnimationFrame(() => animatePose(run));
 }
 
 // ============================================================================
@@ -265,11 +375,26 @@ function squatStatus() {
     return ['DOWN', 'ASCENDING'].includes(state.counterState) ? 'DOWN' : 'UP';
 }
 
+// 서버 안내 문구(squat_session.py)에 들어 있는 말에 맞춘 제목. 없으면 CHECK!
+const GUIDANCE_TITLES = [
+    ['무릎 아래까지', 'GO LOWER!'],
+    ['일어선 후', 'STAND UP!'],
+    ['똑바로 선', 'STAND TALL!'],
+    ['옆으로', 'TURN SIDE!'],
+    ['물러나', 'STEP BACK!'],
+];
+
 function cheerMessage(status) {
+    if (state.judgeCalled) return ['JUDGE CALL', '헤드 저지를 기다려 주세요.'];
+    if (state.unbroken) return ['UNBROKEN!', '쉬지 않고 해냈습니다.'];
     if (state.repCount >= state.repTarget) return ['MISSION CLEAR!', `목표 ${state.repTarget}개를 달성했습니다.`];
-    if (state.guidance) return ['CHECK!', state.guidance];
+    if (state.guidance) {
+        const match = GUIDANCE_TITLES.find(([word]) => state.guidance.includes(word));
+        return [match ? match[1] : 'CHECK!', state.guidance];
+    }
     if (!state.cameraOn) return ['READY?', '카메라를 켜고 옆으로 서세요.'];
-    if (status === 'DOWN') return ['GOOD DEPTH!', '완전히 일어서면 카운트됩니다.'];
+    if (status === 'DOWN') return ['GOOD REP!', '완전히 일어선 뒤 다음 횟수를 진행하세요.'];
+    if (state.counterState === 'DESCENDING') return ['GO LOWER!', '초록색이 될 때까지 앉으세요.'];
     return ['KEEP GOING!', '정확한 자세로 목표 횟수까지 진행하세요.'];
 }
 
@@ -277,6 +402,9 @@ function render() {
     const status = squatStatus();
     const percent = Math.min(100, (state.repCount / state.repTarget) * 100);
 
+    for (const [id, value] of [['left-angle', state.leftKnee], ['right-angle', state.rightKnee]]) {
+        $(id).textContent = value ? `${Math.round(value)}°` : '--';
+    }
     $('angle').textContent = state.angle ? `${Math.round(state.angle)}°` : '--°';
     all('.js-status').forEach((el) => { el.textContent = status; });
     all('.js-target').forEach((el) => { el.textContent = state.repTarget; });
@@ -290,6 +418,10 @@ function render() {
         el.textContent = state.repCount;
     });
 
+    // 기준값 조정용 수치
+    $('tune-depth').textContent = state.hipHeight?.toFixed(2) ?? '--';
+    $('tune-facing').textContent = state.facing?.toFixed(2) ?? '--';
+
     const badge = $('detect-badge');
     badge.textContent = !state.cameraOn ? 'STANDBY' : state.angle ? 'DETECTED' : 'NO BODY';
     badge.classList.toggle('on', Boolean(state.angle));
@@ -298,6 +430,10 @@ function render() {
     if (document.activeElement !== $('bib-input')) $('bib-input').value = state.bib;
     if (document.activeElement !== $('goal-input')) $('goal-input').value = state.repTarget;
     $('bib-display').textContent = `# ${state.bib || '----'}`;
+
+    $('unbroken-btn').setAttribute('aria-pressed', state.unbroken);
+    $('judge-call-btn').setAttribute('aria-pressed', state.judgeCalled);
+    $('judge-call-label').textContent = state.judgeCalled ? '호출 중 · 눌러서 해제' : 'CALL HEAD JUDGE';
 
     const [title, text] = cheerMessage(status);
     $('cheer-title').textContent = title;
@@ -318,7 +454,12 @@ function checkGoal() {
     }
     if (state.celebratedAt) return;
     state.celebratedAt = state.repCount;
-    $('unbroken-sub').textContent = `목표 ${state.repTarget}개 달성!`;
+    showBanner('미션 클리어!', `목표 ${state.repTarget}개 달성!`);
+}
+
+function showBanner(title, text) {
+    $('unbroken-title').textContent = title;
+    $('unbroken-sub').textContent = text;
     $('unbroken-banner').hidden = false;
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => { $('unbroken-banner').hidden = true; }, 2000);
@@ -381,7 +522,20 @@ $('keypoints-btn').addEventListener('click', () => {
 $('no-rep-btn').addEventListener('click', () => adjustReps('/api/no-rep'));
 $('add-rep-btn').addEventListener('click', () => adjustReps('/api/add-rep'));
 $('reset-btn').addEventListener('click', () => {
-    if (confirm('반복 횟수를 리셋하시겠습니까?')) adjustReps('/api/reset-counter');
+    if (!confirm('반복 횟수를 리셋하시겠습니까?')) return;
+    state.unbroken = false;
+    adjustReps('/api/reset-counter');
+});
+$('unbroken-btn').addEventListener('click', () => {
+    state.unbroken = !state.unbroken;  // 다시 누르면 취소
+    if (state.unbroken) {
+        showBanner('UNBROKEN!', `${state.bib ? `BIB ${state.bib} · ` : ''}${state.repCount}개 달성`);
+    }
+    render();
+});
+$('judge-call-btn').addEventListener('click', () => {
+    state.judgeCalled = !state.judgeCalled;
+    render();
 });
 
 $('goal-input').addEventListener('change', async (e) => {

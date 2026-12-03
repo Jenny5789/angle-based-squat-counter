@@ -1,6 +1,7 @@
 from src.squat_session import (
     GUIDANCE_NO_LEGS, GUIDANCE_NO_PERSON, GUIDANCE_NOT_STANDING,
-    GUIDANCE_SHALLOW, GUIDANCE_STAND_FIRST, SquatSession,
+    GUIDANCE_SHALLOW, GUIDANCE_STAND_FIRST,
+    GUIDANCE_TURN, SquatSession,
 )
 
 
@@ -68,7 +69,7 @@ def test_shallow_attempt_is_not_counted_and_guidance_expires():
 def test_going_down_again_before_standing_warns():
     session = standing()
     feed(session, 0.5, -0.2, 0.5, -0.2)
-    assert session.rep_count == 0
+    assert session.rep_count == 1  # 일어서지 않고 다시 앉은 것은 세지 않음
     assert session.guidance == GUIDANCE_NOT_STANDING
 
 
@@ -108,13 +109,61 @@ def test_does_not_count_without_standing_first():
 def test_long_dropout_requires_standing_again():
     clock = FakeClock()
     session = standing(clock)
-    feed(session, 0.5, -0.2)
+    feed(session, 0.5)
     clock.now += 2
-    feed(session, 0.5, 1.0)
+    feed(session, -0.2, 1.0)
     assert session.rep_count == 0
 
 
 def test_hip_above_knee_never_counts():
     session = standing()
-    feed(session, 0.5, 0.1, 0.5, 1.0, 0.3, 0.05, 1.0)
+    feed(session, 0.5, 0.25, 0.5, 1.0, 0.3, 0.22, 1.0)
     assert session.rep_count == 0
+
+
+def pose(vertical, thigh, shoulder=0.2):
+    """화면상 허벅지 길이(thigh)와 무릎-엉덩이 높이차(vertical)로 만든 프레임"""
+    data = analysis(vertical / thigh)
+    data['knee_angles'].update(thigh_length=thigh, shoulder_ratio=shoulder)
+    return data
+
+
+def run(session, *frames):
+    for frame in frames:
+        session.process(frame)
+
+
+def test_foreshortened_thigh_uses_standing_length():
+    # 대각선: 허벅지가 짧게 보여 순간 비율은 0.29지만 선 자세 기준으로는 0.18
+    session = SquatSession()
+    run(session, *[pose(100, 100)] * 3, pose(40, 70), pose(18, 62), pose(40, 70), pose(100, 100))
+    assert session.rep_count == 1
+
+
+def test_recalibrates_when_distance_changes():
+    session = SquatSession()
+    run(session, *[pose(100, 100)] * 3, *[pose(150, 150)] * 12)
+    run(session, pose(60, 130), pose(25, 120), pose(70, 130), pose(150, 150))
+    assert session.rep_count == 1
+
+
+def test_facing_front_is_not_counted_until_turned():
+    session = SquatSession()
+    run(session, *[pose(100, 100, 0.75)] * 3, pose(10, 60, 0.75), pose(100, 100, 0.75))
+    assert (session.rep_count, session.guidance) == (0, GUIDANCE_TURN)
+    run(session, *[pose(100, 100, 0.25)] * 8, pose(50, 80), pose(10, 70), pose(100, 100))
+    assert session.rep_count == 1
+
+
+def test_counts_the_moment_depth_turns_green():
+    session = standing()
+    feed(session, 0.5)
+    assert (session.rep_count, session.depth_state) == (0, 'SHALLOW')
+    feed(session, 0.1)
+    assert (session.rep_count, session.depth_state) == (1, 'DEEP')
+
+
+def test_not_green_before_standing_is_confirmed():
+    session = SquatSession()
+    feed(session, 0.1)
+    assert (session.rep_count, session.depth_state) == (0, 'SHALLOW')

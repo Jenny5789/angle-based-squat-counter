@@ -101,3 +101,15 @@ def test_judge_can_add_and_remove_reps(client):
         client.post(f'/api/{path}', headers=headers('one'))
     assert client.get('/api/data', headers=headers('one')).get_json()['rep_count'] == 1
     assert client.get('/api/data', headers=headers('two')).get_json()['rep_count'] == 0
+
+
+def test_keeps_same_leg_unless_other_is_clearly_better():
+    points = FakeDetector().get_landmarks(None)
+    for i, source in ((12, 11), (14, 13), (16, 15)):
+        points[i] = dict(points[source], confidence=0.95)
+    analyzer = app_module.analyzer
+    assert analyzer.analyze(points, 'left')['knee_angles']['side'] == 'left'
+    for i in (12, 14, 16):
+        points[i]['confidence'] = 0.99
+    points[11]['confidence'] = points[13]['confidence'] = points[15]['confidence'] = 0.6
+    assert analyzer.analyze(points, 'left')['knee_angles']['side'] == 'right'
