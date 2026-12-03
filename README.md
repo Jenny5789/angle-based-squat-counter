@@ -1,10 +1,17 @@
+---
+title: Angle-Based Squat Counter
+sdk: docker
+app_port: 7860
+license: agpl-3.0
+---
+
 <div align="center">
 
 # Angle-Based Squat Counter
 
-YOLOv8 Pose·OpenCV·Flask로 구현한 **실시간 스쿼트 카운터**
+YOLO26 Pose·OpenCV·Flask로 구현한 **실시간 스쿼트 카운터**
 
-`Python` · `YOLOv8 Pose` · `PyTorch` · `OpenCV` · `NumPy` · `Flask` · `JavaScript`
+`Python` · `YOLO26 Pose` · `PyTorch` · `OpenCV` · `NumPy` · `Flask` · `JavaScript`
 
 </div>
 
@@ -19,11 +26,11 @@ YOLOv8 Pose·OpenCV·Flask로 구현한 **실시간 스쿼트 카운터**
 
 | 영역 | 기술 | 사용 이유 |
 | --- | --- | --- |
-| 포즈 추정 | YOLOv8m-pose (ultralytics), PyTorch | 관절 17개 좌표와 신뢰도, GPU 있으면 CUDA 추론 |
-| 영상 처리 | OpenCV | 웹캠 캡처, JPEG 인코딩 |
+| 포즈 추정 | YOLO26m-pose (ultralytics), PyTorch | 관절 17개 좌표와 신뢰도, GPU 있으면 CUDA 추론 |
+| 영상 처리 | OpenCV, getUserMedia | 브라우저 카메라 프레임을 JPEG로 전송, 서버에서 디코딩 |
 | 각도 계산 | NumPy | 엉덩이, 무릎, 발목 벡터 사이 각도 |
-| 백엔드 | Flask | MJPEG 영상 스트리밍, 상태 조회와 제어 API |
-| 프론트엔드 | HTML, CSS, JavaScript | 영상, 반복 횟수, 각도 표시 (100ms 간격 상태 요청) |
+| 백엔드 | Flask (배포: gunicorn, Docker) | 프레임 분석 API, 접속자별 상태 관리 |
+| 프론트엔드 | HTML, CSS, JavaScript | 카메라 캡처, 관절 표시, 반복 횟수와 각도 표시 |
 | 개발 도구 | VS Code, Git, GitHub, venv (Python 3.10) | 개발 환경, 버전 관리, Python 가상 환경 |
 
 ---
@@ -34,7 +41,8 @@ YOLOv8 Pose·OpenCV·Flask로 구현한 **실시간 스쿼트 카운터**
   <img src="docs/images/system-flow.png" alt="서비스 구조: 브라우저, Flask 요청 스레드, 캡처 스레드 3단 구성. 브라우저와 요청 스레드는 MJPEG, JSON, POST로 통신하고 캡처 스레드는 최신 JPEG와 상태를 공유 상태에 저장" width="100%" />
 </p>
 
-- **데이터 저장:** DB, 파일 저장 없음. 각도, 반복 횟수, 목표는 서버 메모리(`current_data`)에만 유지, 서버 재시작 시 초기화
+- **데이터 저장:** DB, 파일 저장 없음. 영상 프레임은 분석 후 버리고, 횟수와 목표는 접속자별로 서버 메모리에만 유지 (30분 미사용 또는 서버 재시작 시 초기화)
+- **현재 구조:** 브라우저 카메라 → `POST /api/frame` → 포즈 추정 → 접속자별 카운트 → 상태와 관절 좌표 응답. 위 도식과 아래 처리 흐름, 스레드 분리 설명은 서버 웹캠을 쓰던 이전 버전 기준
 
 ---
 
@@ -47,6 +55,8 @@ YOLOv8 Pose·OpenCV·Flask로 구현한 **실시간 스쿼트 카운터**
 ---
 
 ## 4. 주요 화면
+
+> **현재 화면:** 시작 화면에서 심판 모드와 선수 모드 선택. 심판 모드는 배번, 목표 설정과 NO-REP, REP +1, 리셋. 선수 모드는 배번, 완료 횟수, 안내 문구. 아래 이미지는 이전 버전
 
 <p align="center">
   <img src="docs/images/screens.png" alt="주요 화면: 대기, 스쿼트 판정, 관절 표시, 목표 달성" width="75%" />
@@ -95,12 +105,15 @@ elif right_knee_angle is not None:
 
 ### 5-2. 반복 판정
 
+> **현재 기준:** 엉덩이가 무릎 높이 이하로 내려갔다가 다시 일어서면 1회. 값은 `(무릎 y - 엉덩이 y) / 허벅지 길이`로, 0 이하가 앉음, 0.8 이상이 선 자세. 관절 신뢰도가 높은 다리 하나를 사용. 아래 도식, 코드, 문제 해결 경험의 각도 120°/130° 기준은 이전 버전
+
 - **이유:** 기준 각도 하나로 판정 시 경계 근처 흔들림에 중복 카운트, 얕은 시도와 덜 일어선 시도 구분 필요
 
 <p align="center">
   <img src="docs/images/rep-state.png" alt="반복 판정 상태 머신: UP, DESCENDING, DOWN, ASCENDING을 거쳐 130도 이상 복귀 시 1회 카운트. 얕은 시도와 덜 일어선 시도는 카운트 없이 안내 문구" width="100%" />
 </p>
 
+- **오카운트 방지:** 선 자세를 3프레임 연속 확인한 뒤 카운트 시작, 다리가 1초 넘게 안 보이면 다시 확인. 발목이 무릎, 엉덩이보다 위이거나 각도가 30° 미만인 좌표는 제외
 - **결과:** 120° 이하로 앉았다가 130° 이상으로 일어설 때만 1회 카운트, 실패한 시도는 3초간 안내 문구 표시
 
 <details>
@@ -108,7 +121,7 @@ elif right_knee_angle is not None:
 
 <br />
 
-[app.py](app.py)
+[squat_session.py](src/squat_session.py)
 
 ```python
 REP_ANGLE_DOWN = 120.0  # 이하면 DOWN
@@ -184,15 +197,15 @@ elif rep_state == 'ASCENDING':
 - **문제:** MediaPipe 0.10.35에서 `mp.solutions` API 사용 불가
 - **원인 분석:** 해당 버전에서 `mp.solutions` API 폐기
 - **해결:** YOLOv8m-pose(ultralytics)로 전환, COCO 관절 17개 형식에 맞춰 각도 계산 인덱스 지정
-- **결과:** 관절 좌표와 신뢰도 추출, 각도 계산과 판정 로직 유지
+- **결과:** 관절 좌표와 신뢰도 추출, 각도 계산과 판정 로직 유지 (이후 YOLO26m-pose로 업그레이드, 관절 17개 형식 동일)
 
 ---
 
 ## 7. 한계와 개선 방향
 
 - **정확도 미측정:** 테스트 영상 수집 미완료, 카운트 정확도 측정 필요
-- **카운팅 테스트 없음:** 단위 테스트는 앱에서 쓰지 않는 `RepetitionCounter` 대상, `app.py` 판정 함수 테스트 필요
-- **로컬 실행 전용:** 서버 PC 웹캠(`cv2.VideoCapture(0)`) 사용, 배포 시 브라우저 카메라 입력 필요
+- **서버 추론 지연:** 프레임을 서버로 보내 분석하므로 네트워크와 서버 성능에 따라 반응이 느려짐. 빠른 동작은 놓칠 수 있음
+- **단일 서버:** 상태가 메모리에 있어 서버 프로세스 1개만 지원
 
 ---
 
@@ -201,16 +214,18 @@ elif rep_state == 'ASCENDING':
 
 <br />
 
+`/api/status`를 뺀 `/api/*` 요청은 접속자를 구분하는 `X-Session-Id` 헤더 필요
+
 | Method | Endpoint | 설명 |
 | --- | --- | --- |
-| GET | `/video_feed` | MJPEG 영상 스트림 |
+| POST | `/api/frame` | JPEG 프레임 분석, 상태와 관절 좌표 반환 |
 | GET | `/api/data` | 무릎 각도, 판정, 반복 횟수, 안내 문구 |
 | GET | `/api/status` | 서버 상태 |
 | POST | `/api/no-rep` | 마지막 1회 취소 |
+| POST | `/api/add-rep` | 심판이 직접 1회 인정 |
 | POST | `/api/reset-counter` | 반복 횟수 초기화 |
 | POST | `/api/set-goal` | 목표 횟수 변경 (`{"goal": 20}`) |
-| POST | `/api/set-athlete` | 이름 변경 (`{"name": "GUEST"}`) |
-| POST | `/api/toggle-keypoints` | 관절 표시 켜기, 끄기 |
+| POST | `/api/set-athlete` | 선수 배번 변경 (`{"name": "1024"}`) |
 
 </details>
 
@@ -222,33 +237,43 @@ elif rep_state == 'ASCENDING':
 **환경** (Python 3.10, 웹캠 필요. 카메라를 측면에 두고 엉덩이~발목이 보이게 촬영)
 
 ```bash
-py -3.10 -m venv venv
-venv\Scripts\activate.bat
+py -3.10 -m venv squatcounter
+squatcounter\Scripts\activate.bat
+python -m pip install --upgrade pip
+pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121   # NVIDIA GPU 사용 시
 pip install -r requirements.txt
 python app.py              # http://localhost:5000
 ```
 
-- `yolov8m-pose.pt`: 첫 실행 시 ultralytics가 자동 다운로드
-- GPU 추론: 그래픽카드에 맞는 PyTorch CUDA 빌드 설치 필요
+- `yolo26m-pose.pt`: 첫 실행 시 ultralytics가 자동 다운로드 (`POSE_MODEL` 환경변수로 `yolo26n-pose.pt` 등으로 교체 가능)
+- GPU 추론: 그래픽카드에 맞는 PyTorch CUDA 빌드 설치 필요 (위 명령은 CUDA 12.1 기준)
 - `.env`의 `SECRET_KEY` (선택, 미설정 시 `dev`)
+
+**배포** (Hugging Face Spaces, Docker SDK)
+
+- Space를 Docker SDK로 만들고 이 저장소를 push하면 `Dockerfile`로 빌드, 7860 포트로 실행
+- 서버는 CPU에서 `yolo26n-pose.pt` 사용
+- `ultralytics`가 AGPL-3.0이므로 공개 배포 시 소스 공개 필요
 
 **테스트**
 
 ```bash
-pytest tests/ -v
+pytest tests/ -v --ignore=tests/test_webcam.py
 ```
 
 ```text
 angle-based-squat-counter/
-├── app.py              # Flask 앱, 캡처 스레드, 반복 판정
+├── app.py              # Flask 앱, 프레임 분석 API, 접속자별 상태
 ├── src/
-│   ├── pose_detector.py        # YOLOv8 포즈 추정
+│   ├── pose_detector.py        # YOLO 포즈 추정
 │   ├── squat_analyzer.py       # 무릎 각도 계산
+│   ├── squat_session.py        # 접속자별 반복 판정 상태 머신
 │   └── repetition_counter.py   # 상태 머신 카운터 (테스트용, 앱 미사용)
 ├── templates/          # 웹 UI (index.html)
 ├── static/             # CSS, JavaScript
 ├── tests/              # pytest 단위 테스트
 ├── docs/               # README 이미지, 도식 원본(diagrams/), 스프린트 문서
+├── Dockerfile          # 배포 이미지 (Hugging Face Spaces)
 └── requirements.txt
 ```
 
@@ -258,7 +283,7 @@ angle-based-squat-counter/
 
 ## 8. 프로젝트를 통해 얻은 경험
 
-- **포즈 추정 모델 활용:** YOLOv8 Pose 관절 좌표와 신뢰도로 무릎 각도 계산, 측면 촬영 시 한쪽 다리 값 사용
+- **포즈 추정 모델 활용:** YOLO Pose 관절 좌표와 신뢰도로 무릎 각도 계산, 측면 촬영 시 한쪽 다리 값 사용
 - **판정 규칙 설계:** 두 기준 각도(히스테리시스) 상태 머신으로 반복 판정, 얕은 시도와 덜 일어선 시도 구분
 - **실시간 처리 구조:** 캡처, 추론 스레드와 요청 처리 분리로 동시 요청 시 스트림 멈춤 해결
 - **라이브러리 전환:** MediaPipe API 폐기 후 YOLOv8 Pose로 전환, 기존 각도 계산 로직 유지

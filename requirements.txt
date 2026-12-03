@@ -1,13 +1,14 @@
 # Flask 웹서버
 Flask==2.3.2
 Werkzeug==2.3.6
+waitress==3.0.2
 python-dotenv==1.0.0
 
 # OpenCV 영상 처리
 opencv-python==4.8.0.74
 
-# YOLOv8 포즈 추정
-ultralytics==8.0.208
+# YOLO26 포즈 추정 (GPU 사용 시 torch CUDA 빌드를 먼저 설치)
+ultralytics==8.4.226
 
 # 수치 계산
 numpy==1.24.3

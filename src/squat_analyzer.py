@@ -14,6 +14,8 @@ class SquatAnalyzer:
     RIGHT_KNEE = 14
     LEFT_ANKLE = 15
     RIGHT_ANKLE = 16
+
+    MIN_KNEE_ANGLE = 30.0  # 이보다 작은 무릎 각도는 사람의 스쿼트로 보지 않음
     
     def __init__(self):
         """초기화"""
@@ -61,63 +63,76 @@ class SquatAnalyzer:
         
         return angle
     
+    def _leg_angle(self, hip, knee, ankle):
+        """한쪽 다리의 무릎 각도. 믿을 수 없는 좌표면 None.
+
+        다리가 화면 밖일 때 모델이 팔이나 책상을 다리로 잡는 경우가 있어,
+        신뢰도 외에 서거나 앉은 사람의 다리 모양인지도 확인한다.
+        """
+        if any(p['confidence'] < self.confidence_threshold for p in (hip, knee, ankle)):
+            return None
+        # 화면 좌표는 아래로 갈수록 y가 커짐: 발목이 가장 아래에 있어야 함
+        if ankle['y'] <= knee['y'] or ankle['y'] <= hip['y']:
+            return None
+        angle = self.calculate_angle(hip, knee, ankle)
+        return angle if angle >= self.MIN_KNEE_ANGLE else None
+
+    def hip_height(self, hip, knee):
+        """무릎보다 엉덩이가 얼마나 높은지를 허벅지 길이로 나눈 값.
+
+        카메라 거리와 무관하다. 선 자세 약 1.0, 엉덩이와 무릎이 같은 높이면 0,
+        엉덩이가 무릎보다 아래면 음수. (측면 촬영 기준)
+        """
+        thigh = math.hypot(hip['x'] - knee['x'], hip['y'] - knee['y'])
+        if thigh == 0:
+            return None
+        return (knee['y'] - hip['y']) / thigh
+
     def calculate_knee_angle(self, landmarks):
         """
-        무릎 각도 계산 (좌측, 우측)
-        
-        Args:
-            landmarks: 17개 관절점 리스트
-        
+        무릎 각도와 엉덩이 높이 계산
+
+        측면 촬영에서는 먼 쪽 다리가 가려져 부정확하므로, 좌우를 평균 내지 않고
+        관절 신뢰도가 더 높은 다리 하나를 기준으로 삼는다.
+
         Returns:
             {
-                'left_knee_angle': 각도,
-                'right_knee_angle': 각도,
-                'average_knee_angle': 평균 각도
+                'left_knee_angle': 각도 또는 None,
+                'right_knee_angle': 각도 또는 None,
+                'average_knee_angle': 기준 다리의 각도 또는 None,
+                'hip_height': 기준 다리의 엉덩이 높이 또는 None,
+                'knee_point': 기준 다리의 무릎 좌표 또는 None
             }
         """
         if not landmarks or len(landmarks) < 17:
             return None
-        
-        # 신뢰도 확인
-        left_hip = landmarks[self.LEFT_HIP]
-        left_knee = landmarks[self.LEFT_KNEE]
-        left_ankle = landmarks[self.LEFT_ANKLE]
-        
-        right_hip = landmarks[self.RIGHT_HIP]
-        right_knee = landmarks[self.RIGHT_KNEE]
-        right_ankle = landmarks[self.RIGHT_ANKLE]
-        
-        # 신뢰도 체크
-        if (left_hip['confidence'] < self.confidence_threshold or
-            left_knee['confidence'] < self.confidence_threshold or
-            left_ankle['confidence'] < self.confidence_threshold):
-            left_knee_angle = None
-        else:
-            left_knee_angle = self.calculate_angle(left_hip, left_knee, left_ankle)
-        
-        if (right_hip['confidence'] < self.confidence_threshold or
-            right_knee['confidence'] < self.confidence_threshold or
-            right_ankle['confidence'] < self.confidence_threshold):
-            right_knee_angle = None
-        else:
-            right_knee_angle = self.calculate_angle(right_hip, right_knee, right_ankle)
-        
-        # 평균 각도
-        if left_knee_angle is not None and right_knee_angle is not None:
-            average_angle = (left_knee_angle + right_knee_angle) / 2
-        elif left_knee_angle is not None:
-            average_angle = left_knee_angle
-        elif right_knee_angle is not None:
-            average_angle = right_knee_angle
-        else:
-            average_angle = None
-        
-        return {
-            'left_knee_angle': left_knee_angle,
-            'right_knee_angle': right_knee_angle,
-            'average_knee_angle': average_angle
+
+        angles = {}
+        usable = []
+        for side, indexes in (
+            ('left', (self.LEFT_HIP, self.LEFT_KNEE, self.LEFT_ANKLE)),
+            ('right', (self.RIGHT_HIP, self.RIGHT_KNEE, self.RIGHT_ANKLE)),
+        ):
+            hip, knee, ankle = (landmarks[i] for i in indexes)
+            angles[side] = self._leg_angle(hip, knee, ankle)
+            if angles[side] is not None:
+                score = min(hip['confidence'], knee['confidence'], ankle['confidence'])
+                usable.append((score, angles[side], hip, knee))
+
+        result = {
+            'left_knee_angle': angles['left'],
+            'right_knee_angle': angles['right'],
+            'average_knee_angle': None,
+            'hip_height': None,
+            'knee_point': None,
         }
-    
+        if usable:
+            _, angle, hip, knee = max(usable, key=lambda leg: leg[0])
+            result['average_knee_angle'] = angle
+            result['hip_height'] = self.hip_height(hip, knee)
+            result['knee_point'] = (knee['x'], knee['y'])
+        return result
+
     def judge_squat_depth(self, average_angle):
         """
         스쿼트 깊이 판정

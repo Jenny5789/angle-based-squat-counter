@@ -1,0 +1,120 @@
+from src.squat_session import (
+    GUIDANCE_NO_LEGS, GUIDANCE_NO_PERSON, GUIDANCE_NOT_STANDING,
+    GUIDANCE_SHALLOW, GUIDANCE_STAND_FIRST, SquatSession,
+)
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+def analysis(height):
+    """height: 엉덩이 높이 (1.0 선 자세, 0 이하 앉음). None이면 다리 미검출"""
+    angle = None if height is None else 90 + 90 * height
+    return {
+        'knee_angles': {'left_knee_angle': angle, 'right_knee_angle': None,
+                        'average_knee_angle': angle, 'hip_height': height},
+        'verdict': {'confidence': 0.8},
+    }
+
+
+def standing(clock=None):
+    """선 자세 확인을 마친 세션"""
+    session = SquatSession(clock=clock) if clock else SquatSession()
+    feed(session, 1.0, 1.0, 1.0)
+    return session
+
+
+def feed(session, *angles):
+    for height in angles:
+        session.process(analysis(height))
+
+
+def test_full_squat_counts_one_rep():
+    session = standing()
+    feed(session, 1.0, 0.5, -0.2, 0.5, 1.0)
+    assert session.rep_count == 1
+
+
+def test_exact_thresholds_count():
+    session = standing()
+    feed(session, 0.79, 0.0, 0.05, 0.8)
+    assert session.rep_count == 1
+
+
+def test_jitter_between_thresholds_counts_once():
+    session = standing()
+    feed(session, 1.0, 0.5, -0.05, 0.05, -0.05, 0.05, 0.7, 0.9, 0.7, 0.9)
+    assert session.rep_count == 1
+
+
+def test_shallow_attempt_is_not_counted_and_guidance_expires():
+    clock = FakeClock()
+    session = standing(clock)
+    feed(session, 1.0, 0.5, 0.9)
+    assert session.rep_count == 0
+    assert session.guidance == GUIDANCE_SHALLOW
+
+    for _ in range(8):  # 프레임이 계속 들어오며 4초 경과
+        clock.now += 0.5
+        feed(session, 1.0)
+    assert session.guidance == ''
+
+
+def test_going_down_again_before_standing_warns():
+    session = standing()
+    feed(session, 0.5, -0.2, 0.5, -0.2)
+    assert session.rep_count == 0
+    assert session.guidance == GUIDANCE_NOT_STANDING
+
+
+def test_missing_person_and_missing_legs():
+    session = SquatSession()
+    session.process(None)
+    assert (session.guidance, session.counter_state) == (GUIDANCE_NO_PERSON, 'UNKNOWN')
+    feed(session, None)
+    assert session.guidance == GUIDANCE_NO_LEGS
+
+
+def test_dropout_mid_squat_keeps_progress():
+    session = standing()
+    feed(session, 0.5, -0.2)
+    session.process(None)
+    feed(session, 0.5, 1.0)
+    assert session.rep_count == 1
+
+
+def test_no_rep_and_reset_keep_goal_and_name():
+    session = SquatSession()
+    session.rep_target, session.athlete_name = 5, 'A'
+    session.no_rep()
+    assert session.rep_count == 0
+    feed(session, 1.0, 1.0, 1.0, 0.5, -0.2, 0.5, 1.0)
+    session.reset()
+    assert (session.rep_count, session.rep_target, session.athlete_name) == (0, 5, 'A')
+
+
+def test_does_not_count_without_standing_first():
+    session = SquatSession()
+    feed(session, -0.2, 1.0, -0.2, 1.0, -0.2, 1.0)
+    assert session.rep_count == 0
+    assert session.guidance == GUIDANCE_STAND_FIRST
+
+
+def test_long_dropout_requires_standing_again():
+    clock = FakeClock()
+    session = standing(clock)
+    feed(session, 0.5, -0.2)
+    clock.now += 2
+    feed(session, 0.5, 1.0)
+    assert session.rep_count == 0
+
+
+def test_hip_above_knee_never_counts():
+    session = standing()
+    feed(session, 0.5, 0.1, 0.5, 1.0, 0.3, 0.05, 1.0)
+    assert session.rep_count == 0

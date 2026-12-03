@@ -67,3 +67,4 @@ yolov8n-pose.pt
 # OS
 Thumbs.db
 .DS_Store
+squatcounter/

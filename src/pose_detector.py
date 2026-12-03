@@ -1,3 +1,4 @@
+import os
 import cv2
 import torch
 from ultralytics import YOLO
@@ -5,13 +6,19 @@ import numpy as np
 
 class PoseDetector:
     def __init__(self):
-        """YOLOv8 Pose 초기화"""
+        """YOLO26 Pose 초기화"""
         # GPU가 있으면 사용 (CPU 전용 torch 빌드였다가 CUDA 빌드로 교체 후 크게 빨라짐)
         self.device = 'cuda' if torch.cuda.is_available() else 'cpu'
 
-        # YOLOv8 Pose 모델 로드 (자동으로 다운로드됨)
-        self.model = YOLO('yolov8m-pose.pt')
+        # Pose 모델 로드 (자동으로 다운로드됨). POSE_MODEL 환경변수로 교체 가능
+        # (예: GPU가 없는 배포 환경에서는 yolo26n-pose.pt)
+        self.model = YOLO(os.getenv('POSE_MODEL', 'yolo26m-pose.pt'))
         self.conf = 0.5  # 신뢰도 임계값
+
+    def infer(self, frame):
+        """프레임 추론만 수행 (그리기 없음)"""
+        # verbose=False: 매 프레임 콘솔 로그 출력을 막아 오버헤드 감소
+        return self.model(frame, conf=self.conf, device=self.device, verbose=False)
 
     def detect(self, frame):
         """
@@ -24,8 +31,7 @@ class PoseDetector:
             frame: 포즈가 그려진 프레임
             results: YOLOv8 결과
         """
-        # YOLOv8으로 추정 (verbose=False: 매 프레임 콘솔 로그 출력을 막아 오버헤드 감소)
-        results = self.model(frame, conf=self.conf, device=self.device, verbose=False)
+        results = self.infer(frame)
 
         # 결과 그리기
         annotated_frame = results[0].plot()

@@ -1,530 +1,417 @@
 /**
- * script.js - Angle-Based Squat Counter
- * 실시간 데이터 수신 및 UI 업데이트
+ * script.js - Squat Depth Check
+ * 모드 전환, 브라우저 카메라 프레임 전송, 화면 갱신
  */
 
 // ============================================================================
-// 1. 상태 관리
+// 1. 상태
 // ============================================================================
 
 const state = {
     angle: 0,
     depth: 'READY',
-    confidence: 0,
     repCount: 0,
-    repTarget: 100,
+    repTarget: 20,
     counterState: 'IDLE',
-    isPaused: false,
-    frameCount: 0,
-    unbrokenShownFor: 0, // 이 rep_count 값에 대해 이미 배너를 띄웠는지 기록 (중복 표시 방지)
-    minAngle: null,
-    maxAngle: null,
-    sessionStart: Date.now(),
-    showKeypoints: true,
     guidance: '',
-    athleteName: 'GUEST',
+    bib: '',
+    keypoints: [],
+    kneePoint: null,
+    showKeypoints: true,
+    isPaused: false,
+    cameraRun: 0,       // 카메라를 켤 때마다 증가: 이전 전송 루프를 끝내는 용도
+    cameraOn: false,
+    starting: false,
+    celebratedAt: 0,    // 목표 달성 배너를 이미 띄운 횟수
 };
 
+const $ = (id) => document.getElementById(id);
+const all = (selector) => document.querySelectorAll(selector);
+
 // ============================================================================
-// 2. API 통신
+// 2. API
 // ============================================================================
 
-/**
- * 서버에서 현재 데이터 가져오기
- */
-async function fetchData() {
+const SEND_WIDTH = 640;          // 서버로 보내는 프레임의 긴 변 길이
+const MIN_FRAME_INTERVAL = 33;   // 최대 약 30fps
+const ERROR_RETRY_DELAY = 1000;
+
+/** 탭마다 고유한 ID: 서버가 접속자별로 횟수를 따로 센다 */
+function getSessionId() {
+    let id = sessionStorage.getItem('absc-session');
+    if (!id) {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        sessionStorage.setItem('absc-session', id);
+    }
+    return id;
+}
+
+const SESSION_ID = getSessionId();
+
+function api(path, options = {}) {
+    return fetch(path, {
+        ...options,
+        headers: { 'X-Session-Id': SESSION_ID, ...(options.headers || {}) },
+    });
+}
+
+/** POST 후 성공하면 응답 JSON, 실패하면 null */
+async function post(path, body) {
     try {
-        const response = await fetch('/api/data');
-        if (!response.ok) throw new Error('API 에러');
-
-        const data = await response.json();
-
-        if (data.status === 'ok') {
-            state.angle = data.knee_angle || 0;
-            state.depth = data.depth_state || 'UNKNOWN';
-            state.confidence = data.confidence || 0;
-            state.repCount = data.rep_count || 0;
-            state.repTarget = data.rep_target || 100;
-            state.counterState = data.counter_state || 'IDLE';
-            state.showKeypoints = data.show_keypoints !== undefined ? data.show_keypoints : state.showKeypoints;
-            state.guidance = data.guidance || '';
-            state.athleteName = data.athlete_name || 'GUEST';
-            state.frameCount++;
-
-            trackAngleExtremes();
-            updateUI();
-            checkUnbroken();
-            updateKeypointsButton();
-            updateGuidance();
-
-            const statusEl = document.getElementById('status');
-            if (statusEl) statusEl.textContent = 'CONNECTED';
-            return true;
-        }
-    } catch (error) {
-        console.error('데이터 가져오기 실패:', error);
-        const statusEl = document.getElementById('status');
-        if (statusEl) statusEl.textContent = 'DISCONNECTED';
-        return false;
-    }
-}
-
-/**
- * 반복 카운터 리셋
- */
-async function resetCounter() {
-    if (!confirm('반복 횟수를 리셋하시겠습니까?')) return;
-
-    try {
-        const response = await fetch('/api/reset-counter', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
-        });
-
-        if (response.ok) {
-            state.repCount = 0;
-            state.frameCount = 0;
-            state.unbrokenShownFor = 0;
-            state.minAngle = null;
-            state.maxAngle = null;
-            state.sessionStart = Date.now();
-            clearTimeline();
-            console.log('반복 카운터 리셋됨');
-        }
-    } catch (error) {
-        console.error('리셋 실패:', error);
-    }
-}
-
-/**
- * 영상에 keypoint 스켈레톤 표시 켜기/끄기
- */
-async function toggleKeypoints() {
-    try {
-        const response = await fetch('/api/toggle-keypoints', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
-        });
-
-        if (response.ok) {
-            const data = await response.json();
-            state.showKeypoints = data.show_keypoints;
-            updateKeypointsButton();
-        }
-    } catch (error) {
-        console.error('POSE 토글 실패:', error);
-    }
-}
-
-function updateKeypointsButton() {
-    const btn = document.getElementById('keypoints-btn');
-    if (btn) {
-        btn.textContent = state.showKeypoints ? 'POSE: ON' : 'POSE: OFF';
-    }
-}
-
-/**
- * 카메라/자세 안내 문구를 영상 위에 표시 (없으면 숨김)
- */
-function updateGuidance() {
-    const banner = document.getElementById('guidance-banner');
-    if (!banner) return;
-
-    if (state.guidance) {
-        banner.textContent = state.guidance;
-        banner.hidden = false;
-    } else {
-        banner.hidden = true;
-    }
-}
-
-/**
- * 목표 반복 횟수(GOAL) 변경
- */
-async function updateGoal(newGoal) {
-    const goal = parseInt(newGoal, 10);
-    if (!goal || goal <= 0) return;
-
-    try {
-        const response = await fetch('/api/set-goal', {
+        const response = await api(path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ goal })
+            body: body ? JSON.stringify(body) : undefined,
         });
-
-        if (response.ok) {
-            const data = await response.json();
-            state.repTarget = data.rep_target;
-            state.unbrokenShownFor = 0;
-            updateRepPercentAndGoal();
-        }
+        if (!response.ok) throw new Error(`API 에러 ${response.status}`);
+        return await response.json();
     } catch (error) {
-        console.error('목표 횟수 변경 실패:', error);
+        console.error(`${path} 실패:`, error);
+        setLink('DISCONNECTED');
+        return null;
     }
 }
 
-/**
- * NO-REP: 방금 카운트된 반복 1회만 무효 처리 (전체 리셋 아님)
- */
-async function noRep() {
+function applyData(data) {
+    state.angle = data.knee_angle || 0;
+    state.depth = data.depth_state || 'UNKNOWN';
+    state.repCount = data.rep_count || 0;
+    state.repTarget = data.rep_target || 20;
+    state.counterState = data.counter_state || 'IDLE';
+    state.guidance = data.guidance || '';
+    state.bib = data.athlete_name || '';
+    state.keypoints = data.keypoints || [];
+    state.kneePoint = data.knee_point || null;
+    render();
+}
+
+// ============================================================================
+// 3. 카메라
+// ============================================================================
+
+const sendCanvas = document.createElement('canvas');
+
+function showCameraError(message) {
+    state.guidance = message;
+    render();
+}
+
+async function startCamera() {
+    if (state.cameraOn || state.starting) return;
+    const video = $('video-feed');
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+        showCameraError('이 주소에서는 카메라를 쓸 수 없습니다 (HTTPS 또는 localhost 필요)');
+        return;
+    }
+
+    state.starting = true;
+    $('start-btn').disabled = true;
     try {
-        const response = await fetch('/api/no-rep', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+            audio: false,
         });
-
-        if (response.ok) {
-            const data = await response.json();
-            state.repCount = data.rep_count;
-            updateRepCount();
-            logNoRep();
-            console.log('NO-REP 처리됨, 현재 카운트:', data.rep_count);
+        if ($('board').hidden) {  // 권한을 기다리는 동안 시작 화면으로 돌아간 경우
+            stream.getTracks().forEach((track) => track.stop());
+            return;
         }
+        video.srcObject = stream;
+        await video.play();
     } catch (error) {
-        console.error('NO-REP 처리 실패:', error);
+        console.error('카메라 시작 실패:', error);
+        showCameraError(error.name === 'NotAllowedError'
+            ? '카메라 권한을 허용해 주세요'
+            : '카메라를 시작할 수 없습니다');
+        return;
+    } finally {
+        state.starting = false;
+        $('start-btn').disabled = false;
     }
+
+    state.cameraOn = true;
+    state.cameraRun += 1;
+    state.guidance = '';
+    $('start-btn').hidden = true;
+    render();
+    frameLoop(state.cameraRun);
 }
 
-// ============================================================================
-// 3. UI 업데이트
-// ============================================================================
-
-function updateUI() {
-    updateAngle();
-    updateDepth();
-    updateConfidence();
-    updateRepCount();
-    updateRepPercentAndGoal();
-    updateMinMaxAngle();
-    updateCounterStatus();
-    updateFrameCount();
-    updateSessionClock();
-    updateAthleteName();
+function stopCamera() {
+    const video = $('video-feed');
+    video.srcObject?.getTracks().forEach((track) => track.stop());
+    video.srcObject = null;
+    Object.assign(state, {
+        cameraOn: false, isPaused: false, angle: 0, depth: 'READY',
+        counterState: 'IDLE', guidance: '', keypoints: [], kneePoint: null,
+    });
+    state.cameraRun += 1;
+    $('start-btn').hidden = false;
+    $('pause-overlay').hidden = true;
+    $('pause-btn').textContent = '⏸ PAUSE';
+    setLink('OFF');
+    drawPose();
+    render();
 }
 
-/**
- * 선수 이름 입력창 동기화 (입력 중이면 서버 값으로 덮어쓰지 않음)
- */
-function updateAthleteName() {
-    const nameEl = document.getElementById('athlete-name-input');
-    if (nameEl && document.activeElement !== nameEl) {
-        nameEl.value = state.athleteName;
-    }
+function captureFrame(video) {
+    const scale = Math.min(1, SEND_WIDTH / Math.max(video.videoWidth, video.videoHeight));
+    sendCanvas.width = Math.round(video.videoWidth * scale);
+    sendCanvas.height = Math.round(video.videoHeight * scale);
+    sendCanvas.getContext('2d').drawImage(video, 0, 0, sendCanvas.width, sendCanvas.height);
+    return new Promise((resolve) => sendCanvas.toBlob(resolve, 'image/jpeg', 0.7));
 }
 
-/**
- * 선수 이름 변경 저장
- */
-async function updateAthleteNameOnServer(newName) {
-    const name = newName.trim();
-    if (!name) return;
+/** 한 번에 한 프레임만 보낸다: 서버가 느리면 전송 속도도 따라 느려진다 */
+async function frameLoop(run) {
+    if (run !== state.cameraRun) return;
+    const video = $('video-feed');
+    const started = performance.now();
+    let delay = MIN_FRAME_INTERVAL;
 
     try {
-        const response = await fetch('/api/set-athlete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name })
-        });
+        if (!state.isPaused && !document.hidden && video.videoWidth) {
+            const response = await api('/api/frame', {
+                method: 'POST',
+                headers: { 'Content-Type': 'image/jpeg' },
+                body: await captureFrame(video),
+            });
+            if (!response.ok) throw new Error(`API 에러 ${response.status}`);
 
-        if (response.ok) {
             const data = await response.json();
-            state.athleteName = data.athlete_name;
+            if (run === state.cameraRun && !state.isPaused) {
+                applyData(data);
+                drawPose();
+                setLink('LIVE');
+            }
+            delay = Math.max(0, MIN_FRAME_INTERVAL - (performance.now() - started));
         }
     } catch (error) {
-        console.error('선수 이름 변경 실패:', error);
-    }
-}
-
-/**
- * 각도 업데이트
- */
-function updateAngle() {
-    const angleEl = document.getElementById('angle');
-    if (angleEl) {
-        angleEl.textContent = state.angle.toFixed(1) + '°';
-    }
-}
-
-/**
- * 깊이 상태 업데이트 (판정 칩 자체에 색상 클래스를 붙임)
- */
-const DEPTH_LABELS = {
-    DEEP: '깊음',
-    SHALLOW: '얕음',
-    UNKNOWN: '확인 불가',
-    READY: 'READY',
-};
-
-function updateDepth() {
-    const depthEl = document.getElementById('depth');
-    if (depthEl) {
-        depthEl.textContent = DEPTH_LABELS[state.depth] || state.depth;
-
-        depthEl.classList.remove('deep', 'shallow');
-
-        if (state.depth === 'DEEP') {
-            depthEl.classList.add('deep');
-        } else if (state.depth === 'SHALLOW') {
-            depthEl.classList.add('shallow');
-        }
-    }
-}
-
-/**
- * 신뢰도 업데이트
- */
-function updateConfidence() {
-    const confidenceEl = document.getElementById('confidence');
-    if (confidenceEl) {
-        confidenceEl.textContent = (state.confidence * 100).toFixed(1) + '%';
-    }
-}
-
-/**
- * 반복 횟수 업데이트
- */
-function updateRepCount() {
-    const repEl = document.getElementById('rep-count');
-    if (repEl) {
-        const oldValue = parseInt(repEl.textContent) || 0;
-
-        if (state.repCount > oldValue) {
-            repEl.classList.remove('pulse');
-            void repEl.offsetWidth; // 리플로우 강제
-            repEl.classList.add('pulse');
-        }
-
-        repEl.textContent = state.repCount;
-    }
-}
-
-/**
- * 반복 퍼센트 / 목표치 업데이트
- */
-function updateRepPercentAndGoal() {
-    const percentEl = document.getElementById('rep-percent');
-    const goalEl = document.getElementById('rep-goal-input');
-    const fillEl = document.getElementById('rep-progress-fill');
-
-    // 입력창에 포커스가 가 있으면(입력 중) 서버 값으로 덮어쓰지 않음
-    if (goalEl && document.activeElement !== goalEl) {
-        goalEl.value = state.repTarget;
+        console.error('프레임 전송 실패:', error);
+        if (run === state.cameraRun) setLink('DISCONNECTED');
+        delay = ERROR_RETRY_DELAY;
     }
 
-    const pct = state.repTarget > 0
-        ? Math.min(100, Math.round((state.repCount / state.repTarget) * 100))
-        : 0;
-
-    if (percentEl) percentEl.textContent = pct + '%';
-    if (fillEl) fillEl.style.width = pct + '%';
-}
-
-/**
- * 최소/최대 무릎 각도 기록
- */
-function trackAngleExtremes() {
-    if (!state.angle) return;
-
-    if (state.minAngle === null || state.angle < state.minAngle) {
-        state.minAngle = state.angle;
-    }
-    if (state.maxAngle === null || state.angle > state.maxAngle) {
-        state.maxAngle = state.angle;
-    }
-}
-
-function updateMinMaxAngle() {
-    const minEl = document.getElementById('min-angle');
-    const maxEl = document.getElementById('max-angle');
-
-    if (minEl) minEl.textContent = state.minAngle !== null ? state.minAngle.toFixed(1) + '°' : '--°';
-    if (maxEl) maxEl.textContent = state.maxAngle !== null ? state.maxAngle.toFixed(1) + '°' : '--°';
-}
-
-/**
- * 카운터 상태 업데이트 (숨김 디버그용)
- */
-const COUNTER_STATE_LABELS = {
-    UP: 'STAND',
-    DOWN: 'SQUAT',
-};
-
-function updateCounterStatus() {
-    const statusEl = document.getElementById('counter-state');
-    if (statusEl) {
-        statusEl.textContent = COUNTER_STATE_LABELS[state.counterState] || state.counterState;
-    }
-}
-
-/**
- * 프레임 카운트 업데이트
- */
-function updateFrameCount() {
-    const frameEl = document.getElementById('frame-count');
-    if (frameEl) {
-        frameEl.textContent = state.frameCount;
-    }
-}
-
-/**
- * 세션 시작 후 경과 시간을 "mm:ss.s" 문자열로 반환
- */
-function getElapsedTimeString() {
-    const elapsed = (Date.now() - state.sessionStart) / 1000;
-    const minutes = Math.floor(elapsed / 60);
-    const seconds = (elapsed % 60).toFixed(1).padStart(4, '0');
-    return `${String(minutes).padStart(2, '0')}:${seconds}`;
-}
-
-/**
- * 세션 경과 시간 표시 (mm:ss.s)
- */
-function updateSessionClock() {
-    const clockEl = document.getElementById('session-clock');
-    if (!clockEl) return;
-
-    clockEl.textContent = getElapsedTimeString();
-}
-
-/**
- * 목표 횟수(UNBROKEN)에 도달했는지 확인하고, 도달했으면 축하 배너를 띄움.
- * 같은 rep_count에 대해 중복으로 뜨지 않도록 unbrokenShownFor로 기록.
- */
-function checkUnbroken() {
-    if (state.repCount >= state.repTarget &&
-        state.repTarget > 0 &&
-        state.unbrokenShownFor !== state.repCount) {
-        state.unbrokenShownFor = state.repCount;
-        showUnbrokenBanner();
-    }
-}
-
-/**
- * UNBROKEN 배너를 2초간 표시했다가 숨김
- */
-function showUnbrokenBanner() {
-    const banner = document.getElementById('unbroken-banner');
-    if (!banner) return;
-
-    const subEl = document.getElementById('unbroken-sub');
-    if (subEl) subEl.textContent = `목표 ${state.repTarget}개 달성! 🎉`;
-
-    banner.hidden = false;
-    setTimeout(() => {
-        banner.hidden = true;
-    }, 2000);
-}
-
-/**
- * NO-REP 발생 시각을 타임라인에 기록
- */
-function logNoRep() {
-    addTimelineTick(getElapsedTimeString(), true);
-}
-
-/**
- * 타임라인에 이벤트 틱 추가
- */
-function addTimelineTick(label, isNoRep) {
-    const track = document.getElementById('timeline-track');
-    if (!track) return;
-
-    const tick = document.createElement('span');
-    tick.className = 'timeline-tick';
-    tick.textContent = label;
-    if (!isNoRep) {
-        tick.style.color = 'var(--accent-green)';
-        tick.style.borderColor = 'var(--accent-green)';
-    }
-    track.appendChild(tick);
-    track.scrollLeft = track.scrollWidth;
-}
-
-function clearTimeline() {
-    const track = document.getElementById('timeline-track');
-    if (track) track.innerHTML = '';
+    setTimeout(() => frameLoop(run), delay);
 }
 
 // ============================================================================
-// 4. 이벤트 핸들러
+// 4. 그리기
 // ============================================================================
 
-document.getElementById('no-rep-btn')?.addEventListener('click', noRep);
+// COCO 17개 관절의 연결선
+const SKELETON = [
+    [0, 1], [0, 2], [1, 3], [2, 4], [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
+    [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
+];
 
-document.getElementById('keypoints-btn')?.addEventListener('click', toggleKeypoints);
+function drawPose() {
+    const canvas = $('pose-overlay');
+    // 좌표는 전송한 프레임 기준이므로 캔버스도 같은 크기로 맞춘다
+    canvas.width = sendCanvas.width;
+    canvas.height = sendCanvas.height;
+    const ctx = canvas.getContext('2d');
 
-document.getElementById('reset-btn')?.addEventListener('click', resetCounter);
+    // 무릎 높이 기준선: 엉덩이가 이 선까지 내려가면 초록색
+    if (state.kneePoint) {
+        ctx.save();
+        ctx.strokeStyle = state.depth === 'DEEP' ? '#17c964' : '#ef4444';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(0, state.kneePoint[1]);
+        ctx.lineTo(canvas.width, state.kneePoint[1]);
+        ctx.stroke();
+        ctx.restore();
+    }
 
-document.getElementById('rep-goal-input')?.addEventListener('change', (e) => {
-    updateGoal(e.target.value);
-});
+    if (!state.showKeypoints) return;
 
-document.getElementById('athlete-name-input')?.addEventListener('change', (e) => {
-    updateAthleteNameOnServer(e.target.value);
-});
+    const points = state.keypoints;
+    const visible = (i) => points[i] && points[i][2] >= 0.5;
 
-/**
- * 영상 일시정지/재생 토글 (PAUSE 버튼, 영상 클릭 둘 다 이걸 호출함)
- */
+    ctx.strokeStyle = '#ffcb1f';
+    ctx.lineWidth = 3;
+    for (const [a, b] of SKELETON) {
+        if (!visible(a) || !visible(b)) continue;
+        ctx.beginPath();
+        ctx.moveTo(points[a][0], points[a][1]);
+        ctx.lineTo(points[b][0], points[b][1]);
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = '#17c964';
+    points.forEach((point, i) => {
+        if (!visible(i)) return;
+        ctx.beginPath();
+        ctx.arc(point[0], point[1], 5, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
+// ============================================================================
+// 5. 화면 갱신
+// ============================================================================
+
+function setLink(text) {
+    $('status').textContent = text;
+    $('live-badge').classList.toggle('on', text === 'LIVE');
+}
+
+function squatStatus() {
+    if (!state.angle) return '--';
+    if (state.counterState === 'READY') return 'READY';
+    return ['DOWN', 'ASCENDING'].includes(state.counterState) ? 'DOWN' : 'UP';
+}
+
+function cheerMessage(status) {
+    if (state.repCount >= state.repTarget) return ['MISSION CLEAR!', `목표 ${state.repTarget}개를 달성했습니다.`];
+    if (state.guidance) return ['CHECK!', state.guidance];
+    if (!state.cameraOn) return ['READY?', '카메라를 켜고 옆으로 서세요.'];
+    if (status === 'DOWN') return ['GOOD DEPTH!', '완전히 일어서면 카운트됩니다.'];
+    return ['KEEP GOING!', '정확한 자세로 목표 횟수까지 진행하세요.'];
+}
+
+function render() {
+    const status = squatStatus();
+    const percent = Math.min(100, (state.repCount / state.repTarget) * 100);
+
+    $('angle').textContent = state.angle ? `${Math.round(state.angle)}°` : '--°';
+    all('.js-status').forEach((el) => { el.textContent = status; });
+    all('.js-target').forEach((el) => { el.textContent = state.repTarget; });
+    all('.js-progress').forEach((el) => { el.style.width = `${percent}%`; });
+    all('.js-reps').forEach((el) => {
+        if (state.repCount > Number(el.textContent)) {
+            el.classList.remove('pulse');
+            void el.offsetWidth; // 애니메이션 다시 시작
+            el.classList.add('pulse');
+        }
+        el.textContent = state.repCount;
+    });
+
+    const badge = $('detect-badge');
+    badge.textContent = !state.cameraOn ? 'STANDBY' : state.angle ? 'DETECTED' : 'NO BODY';
+    badge.classList.toggle('on', Boolean(state.angle));
+
+    // 입력 중인 칸은 서버 값으로 덮어쓰지 않음
+    if (document.activeElement !== $('bib-input')) $('bib-input').value = state.bib;
+    if (document.activeElement !== $('goal-input')) $('goal-input').value = state.repTarget;
+    $('bib-display').textContent = `# ${state.bib || '----'}`;
+
+    const [title, text] = cheerMessage(status);
+    $('cheer-title').textContent = title;
+    $('cheer-text').textContent = text;
+
+    $('guidance-banner').textContent = state.guidance;
+    $('guidance-banner').hidden = !state.guidance;
+
+    checkGoal();
+}
+
+let bannerTimer = null;
+
+function checkGoal() {
+    if (state.repCount < state.repTarget) {
+        state.celebratedAt = 0;
+        return;
+    }
+    if (state.celebratedAt) return;
+    state.celebratedAt = state.repCount;
+    $('unbroken-sub').textContent = `목표 ${state.repTarget}개 달성!`;
+    $('unbroken-banner').hidden = false;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => { $('unbroken-banner').hidden = true; }, 2000);
+}
+
+// ============================================================================
+// 6. 조작
+// ============================================================================
+
+function setMode(mode) {
+    document.body.dataset.mode = mode;
+}
+
+function openBoard(mode) {
+    setMode(mode);
+    $('home').hidden = true;
+    $('board').hidden = false;
+    startCamera();
+}
+
+function openHome() {
+    $('board').hidden = true;
+    $('home').hidden = false;
+    stopCamera();
+}
+
+/** 일시정지 중에는 프레임을 서버로 보내지 않는다 */
 function togglePause() {
+    if (!state.cameraOn) return;
     state.isPaused = !state.isPaused;
-
-    const btn = document.getElementById('pause-btn');
-    const img = document.getElementById('video-feed');
-    const canvas = document.getElementById('video-freeze-frame');
-    const pauseOverlay = document.getElementById('pause-overlay');
-
-    if (state.isPaused) {
-        // 현재 화면을 캔버스에 그대로 그려서 정지 화면처럼 보이게 함
-        // (영상 img 자체는 계속 수신 중이지만 화면에는 안 보이게 숨김)
-        if (img && canvas && img.naturalWidth) {
-            canvas.width = img.naturalWidth;
-            canvas.height = img.naturalHeight;
-            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-            img.hidden = true;
-            canvas.hidden = false;
-        }
-        if (pauseOverlay) pauseOverlay.hidden = false;
-    } else {
-        if (img && canvas) {
-            canvas.hidden = true;
-            img.hidden = false;
-        }
-        if (pauseOverlay) pauseOverlay.hidden = true;
-    }
-
-    if (btn) {
-        btn.textContent = state.isPaused ? '▶ RESUME STREAM' : '⏸ PAUSE STREAM';
-    }
+    const video = $('video-feed');
+    if (state.isPaused) video.pause(); else video.play();
+    $('pause-overlay').hidden = !state.isPaused;
+    $('pause-btn').textContent = state.isPaused ? '▶ RESUME' : '⏸ PAUSE';
 }
 
-document.getElementById('pause-btn')?.addEventListener('click', (e) => {
-    e.stopPropagation(); // 영상 클릭 토글과 중복 실행 방지
-    togglePause();
+async function adjustReps(path) {
+    const data = await post(path);
+    if (!data) return;
+    state.repCount = data.rep_count;
+    render();
+}
+
+all('.mode-start').forEach((btn) => btn.addEventListener('click', () => openBoard(btn.dataset.mode)));
+all('.tab').forEach((btn) => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+$('home-btn').addEventListener('click', openHome);
+
+$('start-btn').addEventListener('click', (e) => {
+    e.stopPropagation(); // 영상 클릭(일시정지)과 중복 실행 방지
+    startCamera();
+});
+$('video-frame').addEventListener('click', togglePause);
+$('pause-btn').addEventListener('click', togglePause);
+$('keypoints-btn').addEventListener('click', () => {
+    state.showKeypoints = !state.showKeypoints;
+    $('keypoints-btn').textContent = state.showKeypoints ? 'POSE: ON' : 'POSE: OFF';
+    drawPose();
 });
 
-document.getElementById('video-frame')?.addEventListener('click', togglePause);
+$('no-rep-btn').addEventListener('click', () => adjustReps('/api/no-rep'));
+$('add-rep-btn').addEventListener('click', () => adjustReps('/api/add-rep'));
+$('reset-btn').addEventListener('click', () => {
+    if (confirm('반복 횟수를 리셋하시겠습니까?')) adjustReps('/api/reset-counter');
+});
 
-// ============================================================================
-// 5. 초기화 및 메인 루프
-// ============================================================================
+$('goal-input').addEventListener('change', async (e) => {
+    const goal = parseInt(e.target.value, 10);
+    const data = goal > 0 ? await post('/api/set-goal', { goal }) : null;
+    if (data) state.repTarget = data.rep_target;
+    e.target.blur();
+    render();
+});
 
-function initialize() {
-    console.log('Angle-Based Squat Counter 시작...');
+$('bib-input').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '');
+});
+$('bib-input').addEventListener('change', async (e) => {
+    const data = e.target.value ? await post('/api/set-athlete', { name: e.target.value }) : null;
+    if (data) state.bib = data.athlete_name;
+    e.target.blur();
+    render();
+});
 
-    fetchData();
-
-    // 메인 루프: 100ms마다 데이터 업데이트
-    setInterval(() => {
-        if (!state.isPaused) {
-            fetchData();
+// 새로고침해도 횟수, 목표, 배번을 이어서 표시
+(async function initialize() {
+    try {
+        const response = await api('/api/data');
+        if (response.ok) {
+            const data = await response.json();
+            state.celebratedAt = data.rep_count >= data.rep_target ? data.rep_count : 0;
+            applyData(data);
         }
-    }, 100);
-
-    // 세션 시계는 데이터 폴링과 별개로 매초 갱신
-    setInterval(updateSessionClock, 1000);
-
-    console.log('초기화 완료');
-}
-
-document.addEventListener('DOMContentLoaded', initialize);
+    } catch (error) {
+        console.error('상태 불러오기 실패:', error);
+    }
+})();

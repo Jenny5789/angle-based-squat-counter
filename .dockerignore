@@ -1,0 +1,10 @@
+.git
+.env
+squatcounter/
+venv/
+*.pt
+__pycache__/
+.pytest_cache/
+docs/
+images/
+tests/

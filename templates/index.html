@@ -1,105 +1,135 @@
+{% set brand = 'HYROX · JUDGING SYSTEM' %}
 <!DOCTYPE html>
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Angle-Based Squat Counter</title>
+    <title>Squat Depth Check</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body>
-    <div class="judge-app">
+<body data-mode="judge">
 
-        <!-- 상단 바 -->
-        <header class="topbar">
-            <div class="topbar-left">
-                <span class="brand">A B S C</span>
-                <span class="brand-sub">ANGLE-BASED SQUAT COUNTER</span>
-            </div>
-            <div class="topbar-right">
-                <span class="badge badge-rec"><span class="dot dot-rec"></span> REC</span>
-                <span class="badge badge-ai"><span class="dot dot-ai"></span> AI POSE: <span id="ai-lock-status">LOCKED</span></span>
-            </div>
+    <!-- 시작 화면: 모드 선택 -->
+    <section id="home" class="home">
+        <p class="home-brand">{{ brand }}</p>
+        <h1 class="home-title">SQUAT DEPTH CHECK</h1>
+        <p class="home-sub">월볼 스쿼트 자세 판정 및 횟수 기록 시스템</p>
+
+        <div class="mode-cards">
+            <article class="mode-card primary">
+                <svg class="mode-icon" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="22" cy="40" r="14" fill="none" stroke="currentColor" stroke-width="5"/>
+                    <path d="M22 26h34v10H35" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+                    <path class="accent" d="M32 18V8M42 19l6-8M50 22l9-5" stroke-width="4" stroke-linecap="round"/>
+                </svg>
+                <h2>심판 모드</h2>
+                <p class="mode-en">Judge Mode</p>
+                <p class="mode-desc">선수 기록 확인 및<br>REP / NO-REP 판정</p>
+                <button class="mode-start" data-mode="judge">심판 모드 시작 →</button>
+            </article>
+
+            <article class="mode-card">
+                <svg class="mode-icon" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle cx="42" cy="10" r="6" fill="currentColor"/>
+                    <path d="M24 24l14-5 7 10 11 3M38 20l-8 17 12 8-3 15M30 37l-6 11H12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path class="accent" d="M2 24h12M5 32h12M2 40h8" stroke-width="4" stroke-linecap="round"/>
+                </svg>
+                <h2>선수 모드</h2>
+                <p class="mode-en">Athlete Mode</p>
+                <p class="mode-desc">실시간 자세 확인 및<br>목표 횟수 진행 상황 확인</p>
+                <button class="mode-start" data-mode="athlete">선수 모드 시작 →</button>
+            </article>
+        </div>
+    </section>
+
+    <!-- 판정 화면 -->
+    <div id="board" class="board" hidden>
+        <header class="board-header">
+            <button id="home-btn" class="title-btn" title="모드 선택으로 돌아가기">
+                <span class="board-brand">{{ brand }}</span>
+                <span class="board-title">SQUAT DEPTH CHECK</span>
+            </button>
+            <span id="live-badge" class="live-badge"><span class="dot"></span> <span id="status">OFF</span></span>
         </header>
 
-        <!-- 스테이션 바 -->
-        <div class="station-bar">SQUAT DEPTH CHECK</div>
+        <nav class="tabs">
+            <button class="tab" data-mode="judge">심판 모드</button>
+            <button class="tab" data-mode="athlete">선수 모드</button>
+        </nav>
 
-        <main class="judge-main">
+        <main class="board-main">
+            <section class="card camera-card">
+                <div class="card-head">
+                    <h2 class="card-label">LIVE CAMERA</h2>
+                    <span id="detect-badge" class="detect-badge">STANDBY</span>
+                </div>
 
-            <!-- 좌측: 영상 -->
-            <section class="video-column">
                 <div class="video-frame" id="video-frame">
-                    <img id="video-feed" src="/video_feed" alt="Live Video Feed" class="video-feed">
-                    <canvas id="video-freeze-frame" class="video-feed" hidden></canvas>
-                    <div class="angle-readout">
-                        <span id="angle" class="angle-value">--°</span>
-                        <span id="depth" class="verdict-chip">READY</span>
-                    </div>
+                    <video id="video-feed" class="video-feed" autoplay muted playsinline></video>
+                    <canvas id="pose-overlay" class="video-feed pose-overlay"></canvas>
+                    <button id="start-btn" class="start-btn">카메라 시작</button>
                     <div id="guidance-banner" class="guidance-banner" hidden></div>
                     <div id="pause-overlay" class="pause-overlay" hidden>⏸</div>
                 </div>
 
-                <p class="setup-hint">📐 정확한 측정을 위해 카메라 <strong>옆(측면)</strong>에 서주세요</p>
-
-                <div class="timeline">
-                    <div class="timeline-clock" id="session-clock">00:00.0</div>
-                    <div class="timeline-track" id="timeline-track"></div>
+                <div class="camera-foot">
+                    <span class="knee">KNEE ANGLE <strong id="angle">--°</strong></span>
+                    <span class="squat-status js-status">--</span>
                 </div>
 
                 <div class="video-controls">
-                    <button id="pause-btn" class="ctrl-btn">⏸ PAUSE STREAM</button>
-                    <button id="keypoints-btn" class="ctrl-btn">POSE: OFF</button>
+                    <button id="pause-btn" class="ctrl-btn">⏸ PAUSE</button>
+                    <button id="keypoints-btn" class="ctrl-btn">POSE: ON</button>
                 </div>
-                <p class="control-hint">POSE: 영상 위에 관절/스켈레톤 표시를 켜고 끕니다</p>
-
-                <div class="athlete-bar">
-                    <span>ATHLETE: <input type="text" id="athlete-name-input" value="GUEST" maxlength="20"></span>
-                    <span>SYSTEM ID: ASC-26-001</span>
-                </div>
+                <p class="hint">카메라를 <strong>옆(측면)</strong>에 두세요 · 영상 프레임은 분석에만 쓰고 저장하지 않습니다</p>
             </section>
 
-            <!-- 우측: 텔레메트리 -->
-            <aside class="telemetry-column">
-                <h2 class="telemetry-title">TELEMETRY &amp; CONTROL TOWER</h2>
-
-                <div class="panel valid-reps-panel">
-                    <div class="panel-label">VALID REPS</div>
-                    <div class="valid-reps-row">
-                        <div class="valid-reps-number" id="rep-count">0</div>
-                        <div class="valid-reps-percent" id="rep-percent">0%</div>
-                    </div>
-                    <div class="progress-bar"><div class="progress-fill" id="rep-progress-fill"></div></div>
-                    <div class="valid-reps-goal">
-                        GOAL: <input type="number" id="rep-goal-input" value="20" min="1" step="1">
-                    </div>
+            <!-- 심판 모드 -->
+            <aside class="side judge-only">
+                <div class="side-row">
+                    <label class="card">
+                        <span class="card-label">BIB NUMBER</span>
+                        <input id="bib-input" class="pill" inputmode="numeric" maxlength="6" placeholder="----">
+                    </label>
+                    <label class="card">
+                        <span class="card-label">TARGET REPS</span>
+                        <input id="goal-input" class="pill" type="number" min="1" step="1" value="20">
+                    </label>
                 </div>
 
-                <div class="panel depth-panel">
-                    <div class="panel-label">SQUAT DEPTH ANALYSIS</div>
-                    <div class="depth-stats">
-                        <div class="depth-stat">
-                            <span class="stat-label">MIN KNEE ANGLE</span>
-                            <span class="stat-value" id="min-angle">--°</span>
-                            <span class="stat-note">LOWEST POINT</span>
-                        </div>
-                        <div class="depth-stat">
-                            <span class="stat-label">MAX ANGLE</span>
-                            <span class="stat-value" id="max-angle">--°</span>
-                            <span class="stat-note">PREVIOUS NO-REP</span>
-                        </div>
+                <div class="card">
+                    <div class="reps-head">
+                        <span class="card-label">VALID REPS</span>
+                        <span class="card-label">SQUAT STATUS</span>
                     </div>
+                    <div class="reps-row">
+                        <p class="reps"><strong class="js-reps">0</strong> / <span class="js-target">20</span></p>
+                        <p class="squat-status big js-status">--</p>
+                    </div>
+                    <div class="progress"><div class="progress-fill js-progress"></div></div>
                 </div>
 
-                <div class="ref-override">
-                    <button id="no-rep-btn" class="ref-btn ref-btn-red">🚫 REF. OVERRIDE<br>NO-REP</button>
-                    <button id="reset-btn" class="ref-btn ref-btn-yellow">🔄 RESET COUNTER</button>
+                <div class="side-row">
+                    <button id="no-rep-btn" class="action action-red">⊖ NO-REP</button>
+                    <button id="add-rep-btn" class="action action-yellow">⊕ REP +1</button>
                 </div>
+                <button id="reset-btn" class="action action-outline">↻ RESET COUNTER</button>
+            </aside>
 
-                <div class="debug-strip">
-                    <span>CONF: <span id="confidence">--</span></span>
-                    <span>FRAME: <span id="frame-count">0</span></span>
-                    <span>LINK: <span id="status">CONNECTING...</span></span>
-                    <span>STATE: <span id="counter-state">-</span></span>
+            <!-- 선수 모드 -->
+            <aside class="side athlete-only">
+                <div class="card">
+                    <span class="card-label">BIB NUMBER</span>
+                    <p id="bib-display" class="pill pill-big"># ----</p>
+                </div>
+                <div class="card center">
+                    <span class="card-label left">COMPLETED REPS</span>
+                    <p class="reps huge"><strong class="js-reps">0</strong> / <span class="js-target">20</span></p>
+                    <div class="progress"><div class="progress-fill js-progress"></div></div>
+                </div>
+                <div class="card cheer" aria-live="polite">
+                    <p id="cheer-title" class="cheer-title">READY?</p>
+                    <p id="cheer-text" class="cheer-text">카메라를 켜고 옆으로 서세요.</p>
                 </div>
             </aside>
         </main>
