@@ -303,6 +303,10 @@ body[data-mode="athlete"] .judge-only { display: none; }
 .tour-card { position: absolute; width: min(94vw, 37rem); padding: 1rem 1.2rem; background: var(--card); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); }
 .tour-top { display: flex; justify-content: space-between; align-items: center; }
 .tour-count { color: var(--muted); font-weight: 800; }
+/* 지금 설명하는 화면의 모드: 심판은 노란 채움, 선수는 흰 채움, 첫 화면은 테두리만 */
+.tour-mode { margin: 0 auto 0 0.7rem; padding: 0.25rem 0.9rem; border: 2px solid var(--border); border-radius: 999px; font-size: 1rem; font-weight: 900; white-space: nowrap; }
+.tour-mode[data-view="judge"] { background: var(--yellow); border-color: var(--yellow); color: #111; }
+.tour-mode[data-view="athlete"] { background: #fff; border-color: #fff; color: #111; }
 .tour-dots { display: flex; gap: 0.5rem; }
 .tour-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
 .tour-dots i.on { background: var(--yellow); }
