@@ -1,10 +1,11 @@
-{% set brand = 'HYROX · JUDGING SYSTEM' %}
+{% set brand = 'HYROX WALL BALL STATION · FOR TRAINING' %}
+{% set app_title = 'SQUAT COUNTER' %}
 <!DOCTYPE html>
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Squat Depth Check</title>
+    <title>{{ app_title }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body data-mode="judge">
@@ -12,8 +13,9 @@
     <!-- 시작 화면: 모드 선택 -->
     <section id="home" class="home">
         <p class="home-brand">{{ brand }}</p>
-        <h1 class="home-title">SQUAT DEPTH CHECK</h1>
-        <p class="home-sub">월볼 스쿼트 자세 판정 및 횟수 기록 시스템</p>
+        <h1 class="home-title">{{ app_title }}</h1>
+        <p class="home-sub">경기 규정의 스쿼트 깊이를 판정하고, 자동으로 횟수를 세어 줍니다</p>
+        <p class="rotate-hint">↻ <strong>가로 화면</strong> 권장 · 세로 화면으로도 사용 가능</p>
 
         <div class="mode-cards">
             <article class="mode-card primary">
@@ -47,7 +49,7 @@
         <header class="board-header">
             <button id="home-btn" class="title-btn" title="모드 선택으로 돌아가기">
                 <span class="board-brand">{{ brand }}</span>
-                <span class="board-title">SQUAT DEPTH CHECK</span>
+                <span class="board-title">{{ app_title }}</span>
             </button>
             <span id="live-badge" class="live-badge"><span class="dot"></span> <span id="status">OFF</span></span>
         </header>
@@ -96,7 +98,7 @@
                     </label>
                     <label class="card">
                         <span class="card-label">TARGET REPS</span>
-                        <input id="goal-input" class="pill" type="number" min="1" step="1" value="20">
+                        <input id="goal-input" class="pill" type="number" min="1" step="1" value="100">
                     </label>
                 </div>
 
@@ -106,22 +108,24 @@
                         <span class="card-label">SQUAT STATUS</span>
                     </div>
                     <div class="reps-row">
-                        <p class="reps"><strong class="js-reps">0</strong> / <span class="js-target">20</span></p>
+                        <p class="reps"><strong class="js-reps">0</strong> / <span class="js-target">100</span></p>
                         <p class="squat-status big js-status">--</p>
                     </div>
                     <div class="progress"><div class="progress-fill js-progress"></div></div>
                 </div>
 
-                <div class="side-row">
+                <div class="side-row judge-actions">
                     <button id="no-rep-btn" class="action action-red">⊖ NO-REP</button>
                     <button id="add-rep-btn" class="action action-yellow">⊕ REP +1</button>
                 </div>
+                <div class="side-tools">
                 <button id="reset-btn" class="action action-outline">↻ RESET COUNTER</button>
                 <button id="unbroken-btn" class="action action-outline action-gold" aria-pressed="false">✔ UNBROKEN 달성</button>
                 <button id="judge-call-btn" class="action action-outline action-call" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3M20 18a4 4 0 0 1-4 3h-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="3" y="13" width="4" height="6" rx="1.5" fill="currentColor"/><rect x="17" y="13" width="4" height="6" rx="1.5" fill="currentColor"/></svg>
                     <span id="judge-call-label">CALL HEAD JUDGE</span>
                 </button>
+                </div>
             </aside>
 
             <!-- 선수 모드 -->
@@ -132,7 +136,7 @@
                 </div>
                 <div class="card center">
                     <span class="card-label left">COMPLETED REPS</span>
-                    <p class="reps huge"><strong class="js-reps">0</strong> / <span class="js-target">20</span></p>
+                    <p class="reps huge"><strong class="js-reps">0</strong> / <span class="js-target">100</span></p>
                     <div class="progress"><div class="progress-fill js-progress"></div></div>
                 </div>
                 <div class="card cheer" aria-live="polite">

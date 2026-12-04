@@ -11,9 +11,10 @@ const state = {
     angle: 0,
     depth: 'READY',
     repCount: 0,
-    repTarget: 20,
+    repTarget: 100,
     counterState: 'IDLE',
     guidance: '',
+    cameraError: '',    // 카메라를 켜지 못한 이유
     bib: '',
     keypoints: [],
     side: null,
@@ -83,7 +84,7 @@ function applyData(data) {
     state.angle = data.knee_angle || 0;
     state.depth = data.depth_state || 'UNKNOWN';
     state.repCount = data.rep_count || 0;
-    state.repTarget = data.rep_target || 20;
+    state.repTarget = data.rep_target || 100;
     state.counterState = data.counter_state || 'IDLE';
     state.guidance = data.guidance || '';
     state.bib = data.athlete_name || '';
@@ -103,7 +104,7 @@ function applyData(data) {
 const sendCanvas = document.createElement('canvas');
 
 function showCameraError(message) {
-    state.guidance = message;
+    state.cameraError = message;
     render();
 }
 
@@ -143,6 +144,7 @@ async function startCamera() {
     state.cameraOn = true;
     state.cameraRun += 1;
     state.guidance = '';
+    state.cameraError = '';
     $('start-btn').hidden = true;
     render();
     frameLoop(state.cameraRun);
@@ -154,7 +156,7 @@ function stopCamera() {
     video.srcObject?.getTracks().forEach((track) => track.stop());
     video.srcObject = null;
     Object.assign(state, {
-        cameraOn: false, isPaused: false, angle: 0, depth: 'READY',
+        cameraOn: false, cameraError: '', isPaused: false, angle: 0, depth: 'READY',
         counterState: 'IDLE', guidance: '', keypoints: [], side: null, hipHeight: null, facing: null, leftKnee: 0, rightKnee: 0,
     });
     state.cameraRun += 1;
@@ -387,6 +389,7 @@ const GUIDANCE_TITLES = [
 function cheerMessage(status) {
     if (state.judgeCalled) return ['JUDGE CALL', '헤드 저지를 기다려 주세요.'];
     if (state.unbroken) return ['UNBROKEN!', '쉬지 않고 해냈습니다.'];
+    if (state.cameraError) return ['NO CAMERA', state.cameraError];
     if (state.repCount >= state.repTarget) return ['MISSION CLEAR!', `목표 ${state.repTarget}개를 달성했습니다.`];
     if (state.guidance) {
         const match = GUIDANCE_TITLES.find(([word]) => state.guidance.includes(word));
@@ -439,8 +442,9 @@ function render() {
     $('cheer-title').textContent = title;
     $('cheer-text').textContent = text;
 
-    $('guidance-banner').textContent = state.guidance;
-    $('guidance-banner').hidden = !state.guidance;
+    const notice = state.cameraError || state.guidance;
+    $('guidance-banner').textContent = notice;
+    $('guidance-banner').hidden = !notice;
 
     checkGoal();
 }

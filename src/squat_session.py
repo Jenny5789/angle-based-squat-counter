@@ -43,7 +43,7 @@ GUIDANCE_NO_LEGS = '몸 전체(엉덩이~발목)가 보이도록 카메라에서
 class SquatSession:
     def __init__(self, clock=time.monotonic):
         self._clock = clock
-        self.rep_target = 20
+        self.rep_target = 100
         self.athlete_name = ''  # 선수 배번(BIB)
         self.reset()
 

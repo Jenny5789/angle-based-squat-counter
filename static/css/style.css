@@ -46,6 +46,17 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); ou
 .home-brand { color: var(--yellow); font-weight: 800; letter-spacing: 1px; }
 .home-title { font-size: clamp(2rem, 6vw, 4.2rem); font-weight: 900; line-height: 1.15; margin: 0.6rem 0; }
 .home-sub { color: var(--muted); font-size: 1.15rem; }
+.rotate-hint {
+    display: none;  /* 세로 화면에서만 보임 */
+    margin-top: 1.2rem;
+    padding: 0.7rem 1.4rem;
+    border: 2px solid var(--yellow);
+    border-radius: 999px;
+    background: rgba(20, 22, 24, 0.86);
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+.rotate-hint strong { color: var(--yellow); }
 .mode-cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
@@ -78,7 +89,17 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); ou
 .mode-start:hover { filter: brightness(1.2); }
 
 /* 판정 화면 공통 */
-.board { max-width: 1500px; margin: 0 auto; padding: 1rem 1.25rem; }
+/* 태블릿·PC에서 스크롤 없이 한 화면에 (아주 낮은 창에서만 스크롤) */
+.board {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 660px;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 0.8rem 1.25rem;
+}
 .board-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .title-btn { background: none; border: none; text-align: left; }
 .board-brand { display: block; color: var(--yellow); font-weight: 800; font-size: 0.95rem; }
@@ -99,30 +120,37 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); ou
 .tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    margin: 0.9rem 0 1.1rem;
+    margin: 0.6rem 0 0.8rem;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 999px;
     overflow: hidden;
 }
-.tab { padding: 0.75rem; background: none; border: none; border-radius: 999px; font-size: 1.2rem; font-weight: 800; }
+.tab { padding: 0.65rem;background: none; border: none; border-radius: 999px; font-size: 1.2rem; font-weight: 800; }
 body[data-mode="judge"] .tab[data-mode="judge"],
 body[data-mode="athlete"] .tab[data-mode="athlete"] { background: var(--yellow); color: #111; }
 body[data-mode="judge"] .athlete-only,
 body[data-mode="athlete"] .judge-only { display: none; }
 
-.board-main { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); gap: 1.25rem; align-items: stretch; }
-.card { display: block; background: var(--card); border-radius: 16px; padding: 1.1rem; }
+.board-main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 1rem;
+}
+.card { display: block; background: var(--card); border-radius: 16px; padding: clamp(0.7rem, 1.6vh, 1.1rem); }
 .card-label { font-size: 1rem; font-weight: 800; color: #d9dcdf; }
 
 /* 카메라 */
-.camera-card { display: flex; flex-direction: column; gap: 0.75rem; }
+.camera-card { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
 .card-head, .camera-foot, .reps-head, .reps-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
 .detect-badge { padding: 0.3rem 0.9rem; border-radius: 999px; background: #2b2f32; color: var(--muted); font-weight: 800; font-size: 0.9rem; }
 .detect-badge.on { background: #0f3822; color: var(--green); }
-.video-frame { position: relative; aspect-ratio: 16 / 10; background: #1d2b22; border-radius: 14px; overflow: hidden; cursor: pointer; }
-.video-feed { width: 100%; height: 100%; object-fit: contain; display: block; }
-.pose-overlay { position: absolute; top: 0; left: 0; pointer-events: none; }
+.video-frame { position: relative; flex: 1; min-height: 0; background: #1d2b22; border-radius: 14px; overflow: hidden; cursor: pointer; }
+.video-feed { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.pose-overlay { pointer-events: none; }
 .start-btn {
     position: absolute;
     top: 50%;
@@ -164,38 +192,41 @@ body[data-mode="athlete"] .judge-only { display: none; }
 .hint strong { color: var(--yellow); }
 
 /* 오른쪽 패널 */
-.side { display: flex; flex-direction: column; gap: 1.1rem; }
-.side-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; }
+.side { display: flex; flex-direction: column; gap: clamp(0.6rem, 1.4vh, 1.1rem); min-height: 0; }
+.side-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.side-tools { display: grid; gap: clamp(0.6rem, 1.4vh, 1.1rem); }
 .pill {
     display: block;
     width: 100%;
-    margin-top: 0.7rem;
-    padding: 0.3rem 1rem;
+    margin-top: 0.5rem;
+    padding: 0.2rem 1rem;
     background: transparent;
     border: 2px solid var(--border);
     border-radius: 999px;
     text-align: center;
-    font-size: clamp(2rem, 3.6vw, 3.4rem);
+    font-size: clamp(1.8rem, min(3.6vw, 5vh), 3.4rem);
     font-weight: 900;
 }
-.pill-big { font-size: clamp(2.6rem, 5vw, 4.8rem); }
+.pill-big { font-size: clamp(2.2rem, min(5vw, 7.5vh), 4.8rem); }
 .reps { color: var(--muted); font-weight: 800; font-size: 2rem; white-space: nowrap; }
-.reps strong { color: var(--yellow); font-size: 4.2rem; font-weight: 900; line-height: 1.15; display: inline-block; }
+.reps strong { color: var(--yellow); font-size: clamp(3rem, 7.5vh, 4.2rem); font-weight: 900; line-height: 1.15; display: inline-block; }
 .reps.huge { font-size: 2.8rem; }
-.reps.huge strong { font-size: clamp(5rem, 9vw, 8rem); }
+.reps.huge strong { font-size: clamp(4.5rem, min(9vw, 14vh), 8rem); }
 .reps strong.pulse { animation: pulse 0.5s ease-in-out; }
 .center { text-align: center; }
 .left { display: block; text-align: left; }
 .progress { height: 22px; margin-top: 0.7rem; background: #3a3e42; border-radius: 999px; overflow: hidden; }
 .progress-fill { height: 100%; width: 0; background: var(--yellow); border-radius: 999px; transition: width 0.3s ease; }
-.action { padding: 1.6rem 0.6rem; border-radius: 16px; border: 2px solid transparent; font-size: clamp(1.2rem, 2.2vw, 2rem); font-weight: 900; white-space: nowrap; }
+.action { padding: clamp(0.9rem, 2.6vh, 1.6rem) 0.6rem; border-radius: 16px; border: 2px solid transparent; font-size: clamp(1.2rem, min(2.2vw, 3.6vh), 2rem); font-weight: 900; white-space: nowrap; }
+/* 판정 버튼은 남는 높이를 채워 누르기 쉽게 */
+.judge-actions { flex: 1; min-height: 4rem; max-height: 9rem; }
 .action:hover { filter: brightness(1.15); }
 .action:active { transform: scale(0.98); }
 .action-red { background: var(--red); }
 .action-yellow { background: var(--yellow); color: #111; }
-.action-outline { background: var(--card); border-color: var(--muted); padding: 1rem; font-size: 1.4rem; }
-.cheer { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; min-height: 10rem; }
-.cheer-title { color: var(--yellow); font-size: clamp(2rem, 4vw, 3.4rem); font-weight: 900; }
+.action-outline { background: var(--card); border-color: var(--muted); padding: clamp(0.65rem, 1.6vh, 1rem); font-size: clamp(1.1rem, 2.6vh, 1.4rem); }
+.cheer { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; min-height: 0; }
+.cheer-title { color: var(--yellow); font-size: clamp(2rem, min(4vw, 7vh), 3.4rem); font-weight: 900; }
 .cheer-text { color: #d9dcdf; margin-top: 0.4rem; font-size: 1.1rem; }
 
 .action-gold { border-color: var(--yellow); color: var(--yellow); }
@@ -226,11 +257,33 @@ body[data-mode="athlete"] .judge-only { display: none; }
 
 @keyframes pulse { 50% { transform: scale(1.12); } }
 
-@media (max-width: 900px) {
-    .board-main { grid-template-columns: 1fr; }
-    .video-frame { aspect-ratio: 3 / 4; }
-    /* 휴대폰에서 선수는 횟수를 먼저 본다 */
-    body[data-mode="athlete"] .athlete-only { order: -1; }
+/* 태블릿 세로: 카메라와 조작 버튼을 위아래로 한 화면에 */
+@media (orientation: portrait) {
+    .rotate-hint { display: block; }
+    .board { min-height: 940px; }
+    .board-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    .side { gap: 0.7rem; }
+    .side-row { gap: 0.7rem; }
+    .side .card { padding: 0.8rem 1rem; }
+    .pill { margin-top: 0.4rem; font-size: 2rem; }
+    .reps strong { font-size: 3.2rem; }
+    .progress { height: 14px; margin-top: 0.4rem; }
+    .action { padding: 1rem 0.6rem; font-size: 1.6rem; }
+    .side-tools { grid-template-columns: repeat(3, 1fr); gap: 0.7rem; }
+    .side-tools .action { padding: 0.7rem 0.3rem; font-size: 1rem; white-space: normal; }
+
+    /* 심판: 배번/목표와 횟수를 나란히 두어 카메라 높이를 확보 */
+    body[data-mode="judge"] .side.judge-only { display: grid; grid-template-columns: 1fr 1fr; }
+    .judge-actions, .side-tools { grid-column: 1 / -1; }
+    .judge-actions { min-height: 4.5rem; }
+    .judge-only .squat-status.big { font-size: 2.2rem; }
+
+    /* 멀리서 보는 선수는 횟수가 위에 크게 */
+    body[data-mode="athlete"] .board-main { grid-template-rows: auto minmax(0, 1fr); }
+    body[data-mode="athlete"] .side.athlete-only { order: -1; display: grid; grid-template-columns: 1fr 1.3fr; }
+    .athlete-only .cheer { grid-column: 1 / -1; min-height: 7.5rem; }
+    .pill-big { font-size: 2.8rem; }
+    .reps.huge strong { font-size: 6rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

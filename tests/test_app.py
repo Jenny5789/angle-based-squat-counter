@@ -60,7 +60,7 @@ def test_controls_only_affect_own_session(client):
     client.post('/api/reset-counter', headers=headers('one'))
     client.post('/api/set-goal', json={'goal': 7}, headers=headers('one'))
     other = client.get('/api/data', headers=headers('two')).get_json()
-    assert (other['rep_count'], other['rep_target']) == (1, 20)
+    assert (other['rep_count'], other['rep_target']) == (1, 100)
 
 
 def test_rejects_missing_session_and_bad_frames(client):
