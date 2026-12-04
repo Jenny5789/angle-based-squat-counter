@@ -469,9 +469,24 @@ function render() {
     const notice = state.cameraError || state.guidance;
     $('guidance-banner').textContent = notice;
     $('guidance-banner').hidden = !notice;
+    $('guidance-banner').classList.toggle('centered', isSettingUp());
 
     renderTimer();
     checkGoal();
+}
+
+const CENTER_DELAY = 800;  // 다리를 잠깐 놓친 것만으로 문구가 가운데로 튀지 않게 함
+let waitingSince = null;
+
+/** 안내 문구를 화면 가운데에 둘 때: 카운트를 시작하기 전이거나,
+ *  서 있는 동안의 전신 알림. 앉는 동안에는 판정 부위를 가리지 않게 위로 올림 */
+function isSettingUp() {
+    const cutOff = state.counterState === 'UP' && state.guidance.includes('발끝까지');
+    const waiting = state.cameraOn && !state.isPaused
+        && (cutOff || ['READY', 'UNKNOWN'].includes(state.counterState));
+    if (!waiting) waitingSince = null;
+    else waitingSince ??= performance.now();
+    return waiting && performance.now() - waitingSince >= CENTER_DELAY;
 }
 
 let bannerTimer = null;
