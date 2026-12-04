@@ -18,7 +18,7 @@
         <p class="rotate-hint">↻ <strong>가로 화면</strong> 권장 · 세로 화면으로도 사용 가능</p>
 
         <div class="mode-cards">
-            <article class="mode-card primary">
+            <article class="mode-card">
                 <svg class="mode-icon" viewBox="0 0 64 64" aria-hidden="true">
                     <circle cx="22" cy="40" r="14" fill="none" stroke="currentColor" stroke-width="5"/>
                     <path d="M22 26h34v10H35" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
@@ -51,7 +51,14 @@
                 <span class="board-brand">{{ brand }}</span>
                 <span class="board-title">{{ app_title }}</span>
             </button>
-            <span id="live-badge" class="live-badge"><span class="dot"></span> <span id="status">OFF</span></span>
+            <div class="header-right">
+                <button id="judge-call-btn" class="home-btn action-call judge-only" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3M20 18a4 4 0 0 1-4 3h-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="3" y="13" width="4" height="6" rx="1.5" fill="currentColor"/><rect x="17" y="13" width="4" height="6" rx="1.5" fill="currentColor"/></svg>
+                    <span id="judge-call-label">CALL HEAD JUDGE</span>
+                </button>
+                <button id="home-icon-btn" class="home-btn">⌂ 홈</button>
+                <span id="live-badge" class="live-badge"><span class="dot"></span> <span id="status">OFF</span></span>
+            </div>
         </header>
 
         <nav class="tabs">
@@ -63,6 +70,10 @@
             <section class="card camera-card">
                 <div class="card-head">
                     <h2 class="card-label">LIVE CAMERA</h2>
+                    <div class="rule-switch judge-only" role="group" aria-label="판정 기준">
+                        <button class="rule-btn" data-official="false" aria-pressed="true">연습 모드</button>
+                        <button class="rule-btn" data-official="true" aria-pressed="false">대회 모드</button>
+                    </div>
                     <span id="detect-badge" class="detect-badge">STANDBY</span>
                 </div>
 
@@ -80,7 +91,7 @@
                     <span class="squat-status js-status">--</span>
                 </div>
 
-                <p class="tuning judge-only">DEPTH <strong id="tune-depth">--</strong> (0.20 이하 통과) · FACING <strong id="tune-facing">--</strong> (0.50 이하 옆)</p>
+                <p class="tuning judge-only">DEPTH <strong id="tune-depth">--</strong> <span id="tune-rule">(0.20 이하 또는 무릎 85° 이하 통과)</span> · FACING <strong id="tune-facing">--</strong> (0.50 이하 옆)</p>
 
                 <div class="video-controls">
                     <button id="pause-btn" class="ctrl-btn">⏸ PAUSE</button>
@@ -94,7 +105,7 @@
                 <div class="side-row">
                     <label class="card">
                         <span class="card-label">BIB NUMBER</span>
-                        <input id="bib-input" class="pill" inputmode="numeric" maxlength="6" placeholder="----">
+                        <input id="bib-input" class="pill" inputmode="numeric" maxlength="6" placeholder="------">
                     </label>
                     <label class="card">
                         <span class="card-label">TARGET REPS</span>
@@ -112,6 +123,14 @@
                         <p class="squat-status big js-status">--</p>
                     </div>
                     <div class="progress"><div class="progress-fill js-progress"></div></div>
+                    <button id="timer-toggle-btn" class="timer-toggle">⏱ 시간 측정 켜기</button>
+                    <div class="timer-row js-timer" hidden>
+                        <strong class="timer js-time">00:00.0</strong>
+                        <span class="timer-actions">
+                            <button id="timer-btn" class="timer-btn">▶ 시작</button>
+                            <button id="timer-off-btn" class="timer-off">끄기</button>
+                        </span>
+                    </div>
                 </div>
 
                 <div class="side-row judge-actions">
@@ -120,24 +139,22 @@
                 </div>
                 <div class="side-tools">
                 <button id="reset-btn" class="action action-outline">↻ RESET COUNTER</button>
-                <button id="unbroken-btn" class="action action-outline action-gold" aria-pressed="false">✔ UNBROKEN 달성</button>
-                <button id="judge-call-btn" class="action action-outline action-call" aria-pressed="false">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3M20 18a4 4 0 0 1-4 3h-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="3" y="13" width="4" height="6" rx="1.5" fill="currentColor"/><rect x="17" y="13" width="4" height="6" rx="1.5" fill="currentColor"/></svg>
-                    <span id="judge-call-label">CALL HEAD JUDGE</span>
-                </button>
-                </div>
+                <button id="unbroken-btn" class="action action-outline action-gold" aria-pressed="false">✔ UNBROKEN 달성</button>                </div>
             </aside>
 
             <!-- 선수 모드 -->
             <aside class="side athlete-only">
                 <div class="card">
                     <span class="card-label">BIB NUMBER</span>
-                    <p id="bib-display" class="pill pill-big"># ----</p>
+                    <p id="bib-display" class="pill pill-big"># ------</p>
                 </div>
                 <div class="card center">
                     <span class="card-label left">COMPLETED REPS</span>
                     <p class="reps huge"><strong class="js-reps">0</strong> / <span class="js-target">100</span></p>
                     <div class="progress"><div class="progress-fill js-progress"></div></div>
+                    <div class="timer-row athlete-timer js-timer" hidden>
+                        <strong class="timer js-time">00:00.0</strong>
+                    </div>
                 </div>
                 <div class="card cheer" aria-live="polite">
                     <p id="cheer-title" class="cheer-title">READY?</p>

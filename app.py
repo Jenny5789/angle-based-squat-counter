@@ -165,6 +165,18 @@ def set_athlete():
     return jsonify({'status': 'ok', 'athlete_name': name})
 
 
+@app.route('/api/set-mode', methods=['POST'])
+def set_mode():
+    body = request.get_json(silent=True) or {}
+    official = body.get('official')
+    if not isinstance(official, bool):
+        return jsonify({'status': 'error', 'message': 'official must be true or false'}), 400
+
+    with current_session() as session:
+        session.set_official(official)
+    return jsonify({'status': 'ok', 'official': official})
+
+
 @app.route('/api/no-rep', methods=['POST'])
 def no_rep():
     """방금 카운트된 반복 1회만 무효 처리 (전체 리셋 아님)"""

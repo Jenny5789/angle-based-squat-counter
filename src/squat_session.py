@@ -7,13 +7,17 @@ import time
 from collections import deque
 from statistics import median
 
-# 엉덩이가 무릎 높이 근처까지 내려가는 순간 1회로 세고, 일어서야 다음 횟수를 센다.
+# 엉덩이가 무릎 높이 근처까지 내려가는 순간 1회로 세고, 어느 정도 올라와야 다음 횟수를 센다.
+# 연습 모드는 완전히 일어서는 것을 요구하지 않는다 (월볼은 공을 던지려면 일어서게 됨).
 # 값은 SquatAnalyzer.hip_height: (무릎 y - 엉덩이 y) / 허벅지 길이
 HIP_DOWN = 0.2     # 이하면 앉음 인정 (엉덩이가 무릎 높이 근처: 허벅지가 수평에서 약 12도 이내)
-HIP_BOTTOM_EXIT = 0.3  # 이보다 올라와야 상승 시작 (경계에서 흔들림 방지)
+KNEE_DOWN = 85.0   # 연습 모드: 무릎 각도가 이하여도 앉음 인정 (엉덩이 높이와 둘 중 하나)
+KNEE_REARM = 100.0 # 연습 모드: 다음 횟수 전에 무릎도 이만큼은 펴져야 함
+HIP_OFFICIAL = 0.0 # 대회 모드: 엉덩이가 무릎보다 아래(이 값 미만)여야 인정
+HIP_REARM = 0.5    # 이상 올라오면 다음 횟수를 셀 수 있음 (경계 흔들림으로 중복 카운트 방지)
 HIP_UP = 0.8       # 이상이면 선 자세 (허벅지가 수직에서 약 37도 이내)
 
-# 얕은 시도/덜 일어선 시도처럼 순간적인 문제의 안내 문구 표시 시간
+# 얕은 시도처럼 순간적인 문제의 안내 문구 표시 시간
 TRANSIENT_GUIDANCE_SECONDS = 3.0
 
 # 선 자세가 이 프레임 수만큼 연속으로 보여야 카운트를 시작하고, 다리가 이 시간
@@ -34,8 +38,8 @@ ORIENTATION_FRAMES = 5
 
 GUIDANCE_STAND_FIRST = '똑바로 선 자세에서 시작하세요'
 GUIDANCE_TURN = '몸을 옆으로 돌려주세요'
-GUIDANCE_SHALLOW = '엉덩이를 무릎 아래까지 내리세요'
-GUIDANCE_NOT_STANDING = '완전히 일어선 후 다시 앉으세요'
+GUIDANCE_SHALLOW = '더 깊숙이 앉으세요'
+GUIDANCE_NOT_STANDING = '완전히 일어선 후 다시 앉으세요'  # 대회 모드에서만
 GUIDANCE_NO_PERSON = '카메라 앞에 서주세요'
 GUIDANCE_NO_LEGS = '몸 전체(엉덩이~발목)가 보이도록 카메라에서 물러나 주세요'
 
@@ -45,6 +49,7 @@ class SquatSession:
         self._clock = clock
         self.rep_target = 100
         self.athlete_name = ''  # 선수 배번(BIB)
+        self.official = False   # True면 대회 모드
         self.reset()
 
     def reset(self):
@@ -66,6 +71,12 @@ class SquatSession:
         self._transient_until = 0.0
         self._last_seen = None
         self._disarm()
+
+    def set_official(self, official):
+        """판정 모드 전환. 횟수는 유지하고 진행 중인 동작만 처음부터 본다."""
+        self.official = official
+        self.rep_state = 'UP'
+        self.depth_state = 'READY'
 
     def add_rep(self):
         """심판이 직접 1회 인정"""
@@ -126,9 +137,10 @@ class SquatSession:
             # 지금 보이는 길이가 아니라 선 자세의 허벅지 길이로 나눈 값으로 변환
             height *= thigh / self._standing_thigh
         self.hip_height = height
-        # 화면 판정은 실제 카운트와 같은 기준(HIP_DOWN)으로 둘로만 나눔
+        # 화면 판정은 실제 카운트와 같은 기준으로 둘로만 나눔
         # 초록(DEEP)은 카운트가 되는 상태에서만: 선 자세 확인 전에는 켜지 않음
-        self.depth_state = 'DEEP' if self.armed and height <= HIP_DOWN else 'SHALLOW'
+        deep = self.is_deep(height, average)
+        self.depth_state = 'DEEP' if self.armed and deep else 'SHALLOW'
 
         if standing and self.facing_front:
             self.armed = False
@@ -145,33 +157,45 @@ class SquatSession:
             self.guidance = '' if self.armed else GUIDANCE_STAND_FIRST
             return
 
-        self.update_height(height)
+        self.update_height(height, average)
         self.guidance = self._active_transient_guidance()
 
-    def update_height(self, height):
-        """4단계 상태 머신(UP -> DESCENDING -> DOWN -> ASCENDING -> UP). 앉음 깊이에
-        닿는 순간 1회로 세고, 완전히 일어서야 다음 횟수를 셀 수 있다. 깊이를 못
-        채우고 올라오거나 다 일어서지 않고 다시 내려가면 안내 문구를 띄운다."""
+    def is_deep(self, height, knee):
+        """앉음 깊이를 채웠는지. 대회 모드는 엉덩이 높이만, 연습 모드는
+        엉덩이 높이와 무릎 각도 중 하나만 채우면 된다."""
+        if self.official:
+            return height < HIP_OFFICIAL
+        return height <= HIP_DOWN or bool(knee) and knee <= KNEE_DOWN
+
+    def update_height(self, height, knee=None):
+        """상태 머신(UP -> DESCENDING -> DOWN -> ASCENDING). 앉음 깊이에 닿는 순간
+        1회로 센다. 연습 모드는 어느 정도 올라오면(ASCENDING) 다시 앉아 다음 횟수를
+        셀 수 있고, 대회 모드는 완전히 일어서야(UP) 한다."""
+        deep = self.is_deep(height, knee)
         if self.rep_state == 'UP':
             if height < HIP_UP:
                 self.rep_state = 'DESCENDING'
         if self.rep_state == 'DESCENDING':
-            if height <= HIP_DOWN:
+            if deep:
                 self.rep_count += 1
                 self.rep_state = 'DOWN'
             elif height >= HIP_UP:
                 self._set_transient_guidance(GUIDANCE_SHALLOW)
                 self.rep_state = 'UP'
         elif self.rep_state == 'DOWN':
+            knee_open = self.official or not knee or knee >= KNEE_REARM
             if height >= HIP_UP:
                 self.rep_state = 'UP'
-            elif height > HIP_BOTTOM_EXIT:
+            elif height >= HIP_REARM and knee_open:
                 self.rep_state = 'ASCENDING'
         elif self.rep_state == 'ASCENDING':
             if height >= HIP_UP:
                 self.rep_state = 'UP'
-            elif height <= HIP_DOWN:
-                self._set_transient_guidance(GUIDANCE_NOT_STANDING)
+            elif deep:
+                if self.official:
+                    self._set_transient_guidance(GUIDANCE_NOT_STANDING)
+                else:
+                    self.rep_count += 1
                 self.rep_state = 'DOWN'
 
         self.counter_state = self.rep_state
@@ -195,6 +219,7 @@ class SquatSession:
             'frame_count': self.frame_count,
             'guidance': self.guidance,
             'athlete_name': self.athlete_name,
+            'official': self.official,
         }
 
     @property

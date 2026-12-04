@@ -16,6 +16,7 @@ const state = {
     guidance: '',
     cameraError: '',    // 카메라를 켜지 못한 이유
     bib: '',
+    official: false,    // 판정 기준: false 연습, true 대회
     keypoints: [],
     side: null,
     hipHeight: null,
@@ -28,8 +29,12 @@ const state = {
     cameraOn: false,
     starting: false,
     unbroken: false,    // 심판이 UNBROKEN 달성을 선언
+    unbrokenUnseen: false, // 선수 화면에서 아직 팝업을 못 봄
     judgeCalled: false, // 헤드 저지 호출 표시
     celebratedAt: 0,    // 목표 달성 배너를 이미 띄운 횟수
+    timerOn: false,     // 시간 측정 옵션
+    timerStartedAt: null, // 측정 중이면 시작 시각, 멈춰 있으면 null
+    timerElapsed: 0,    // 멈추기 전까지 쌓인 시간(ms)
 };
 
 const $ = (id) => document.getElementById(id);
@@ -88,6 +93,7 @@ function applyData(data) {
     state.counterState = data.counter_state || 'IDLE';
     state.guidance = data.guidance || '';
     state.bib = data.athlete_name || '';
+    state.official = Boolean(data.official);
     state.keypoints = data.keypoints || [];
     state.hipHeight = data.knee_angle ? data.hip_height : null;
     state.facing = data.shoulder_ratio;
@@ -374,12 +380,12 @@ function setLink(text) {
 function squatStatus() {
     if (!state.angle) return '--';
     if (state.counterState === 'READY') return 'READY';
-    return ['DOWN', 'ASCENDING'].includes(state.counterState) ? 'DOWN' : 'UP';
+    return state.counterState === 'DOWN' ? 'DOWN' : 'UP';
 }
 
 // 서버 안내 문구(squat_session.py)에 들어 있는 말에 맞춘 제목. 없으면 CHECK!
 const GUIDANCE_TITLES = [
-    ['무릎 아래까지', 'GO LOWER!'],
+    ['깊숙이', 'GO LOWER!'],
     ['일어선 후', 'STAND UP!'],
     ['똑바로 선', 'STAND TALL!'],
     ['옆으로', 'TURN SIDE!'],
@@ -390,13 +396,13 @@ function cheerMessage(status) {
     if (state.judgeCalled) return ['JUDGE CALL', '헤드 저지를 기다려 주세요.'];
     if (state.unbroken) return ['UNBROKEN!', '쉬지 않고 해냈습니다.'];
     if (state.cameraError) return ['NO CAMERA', state.cameraError];
-    if (state.repCount >= state.repTarget) return ['MISSION CLEAR!', `목표 ${state.repTarget}개를 달성했습니다.`];
+    if (state.repCount >= state.repTarget) return [clearTitle(), '목표를 달성했습니다.'];
     if (state.guidance) {
         const match = GUIDANCE_TITLES.find(([word]) => state.guidance.includes(word));
         return [match ? match[1] : 'CHECK!', state.guidance];
     }
     if (!state.cameraOn) return ['READY?', '카메라를 켜고 옆으로 서세요.'];
-    if (status === 'DOWN') return ['GOOD REP!', '완전히 일어선 뒤 다음 횟수를 진행하세요.'];
+    if (status === 'DOWN') return ['GOOD REP!', '일어나면서 공을 던지세요.'];
     if (state.counterState === 'DESCENDING') return ['GO LOWER!', '초록색이 될 때까지 앉으세요.'];
     return ['KEEP GOING!', '정확한 자세로 목표 횟수까지 진행하세요.'];
 }
@@ -421,6 +427,9 @@ function render() {
         el.textContent = state.repCount;
     });
 
+    all('.rule-btn').forEach((btn) => btn.setAttribute('aria-pressed', btn.dataset.official === String(state.official)));
+    $('tune-rule').textContent = state.official ? '(0.00 미만 통과)' : '(0.20 이하 또는 무릎 85° 이하 통과)';
+
     // 기준값 조정용 수치
     $('tune-depth').textContent = state.hipHeight?.toFixed(2) ?? '--';
     $('tune-facing').textContent = state.facing?.toFixed(2) ?? '--';
@@ -432,7 +441,7 @@ function render() {
     // 입력 중인 칸은 서버 값으로 덮어쓰지 않음
     if (document.activeElement !== $('bib-input')) $('bib-input').value = state.bib;
     if (document.activeElement !== $('goal-input')) $('goal-input').value = state.repTarget;
-    $('bib-display').textContent = `# ${state.bib || '----'}`;
+    $('bib-display').textContent = `# ${state.bib || '------'}`;
 
     $('unbroken-btn').setAttribute('aria-pressed', state.unbroken);
     $('judge-call-btn').setAttribute('aria-pressed', state.judgeCalled);
@@ -446,6 +455,7 @@ function render() {
     $('guidance-banner').textContent = notice;
     $('guidance-banner').hidden = !notice;
 
+    renderTimer();
     checkGoal();
 }
 
@@ -458,8 +468,53 @@ function checkGoal() {
     }
     if (state.celebratedAt) return;
     state.celebratedAt = state.repCount;
-    showBanner('미션 클리어!', `목표 ${state.repTarget}개 달성!`);
+    const timed = state.timerOn && elapsedTime() > 0;
+    if (timed) stopTimer();  // 목표를 채우면 기록 확정
+    showBanner(clearTitle(), timed ? `기록 ${formatTime(elapsedTime())}` : '');
 }
+
+function clearTitle() {
+    return `스쿼트 ${state.repTarget}개 클리어!`;
+}
+
+// 시간 측정: 심판이 시작 버튼을 누를 때부터 잰다
+function elapsedTime() {
+    const running = state.timerStartedAt === null ? 0 : performance.now() - state.timerStartedAt;
+    return state.timerElapsed + running;
+}
+
+function formatTime(ms) {
+    const tenths = Math.floor(ms / 100);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(Math.floor(tenths / 600))}:${pad(Math.floor(tenths / 10) % 60)}.${tenths % 10}`;
+}
+
+function renderTime() {
+    const text = formatTime(elapsedTime());
+    all('.js-time').forEach((el) => { el.textContent = text; });
+}
+
+function renderTimer() {
+    all('.js-timer').forEach((el) => { el.hidden = !state.timerOn; });
+    $('timer-toggle-btn').hidden = state.timerOn;
+    const running = state.timerStartedAt !== null;
+    $('timer-btn').textContent = running ? '■ 정지' : state.timerElapsed ? '▶ 계속' : '▶ 시작';
+    renderTime();
+}
+
+function stopTimer() {
+    state.timerElapsed = elapsedTime();
+    state.timerStartedAt = null;
+    renderTimer();
+}
+
+function resetTimer() {
+    state.timerElapsed = 0;
+    state.timerStartedAt = null;
+    renderTimer();
+}
+
+setInterval(() => { if (state.timerStartedAt !== null) renderTime(); }, 100);
 
 function showBanner(title, text) {
     $('unbroken-title').textContent = title;
@@ -475,6 +530,15 @@ function showBanner(title, text) {
 
 function setMode(mode) {
     document.body.dataset.mode = mode;
+    // 심판이 UNBROKEN을 선언한 뒤 선수 화면으로 처음 넘어가면 팝업을 한 번 더 보여 준다
+    if (mode === 'athlete' && state.unbroken && state.unbrokenUnseen) {
+        state.unbrokenUnseen = false;
+        showUnbrokenBanner();
+    }
+}
+
+function showUnbrokenBanner() {
+    showBanner('UNBROKEN!', state.bib ? `BIB ${state.bib}` : '');
 }
 
 function openBoard(mode) {
@@ -509,11 +573,23 @@ async function adjustReps(path) {
 
 all('.mode-start').forEach((btn) => btn.addEventListener('click', () => openBoard(btn.dataset.mode)));
 all('.tab').forEach((btn) => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
-$('home-btn').addEventListener('click', openHome);
+/** 카메라가 켜져 있으면 실수로 판정이 끊기지 않게 확인한다 */
+function confirmHome() {
+    if (state.cameraOn && !confirm('홈으로 나가면 카메라가 꺼집니다. 나갈까요?')) return;
+    openHome();
+}
+
+$('home-btn').addEventListener('click', confirmHome);
+$('home-icon-btn').addEventListener('click', confirmHome);
 
 $('start-btn').addEventListener('click', (e) => {
     e.stopPropagation(); // 영상 클릭(일시정지)과 중복 실행 방지
     startCamera();
+});
+// 카메라 영상의 실제 비율을 CSS에 알려 줘서 카메라 칸 모양을 맞춘다
+$('video-feed').addEventListener('resize', (e) => {
+    const { videoWidth, videoHeight } = e.target;
+    if (videoWidth) $('video-frame').style.setProperty('--video-ratio', videoWidth / videoHeight);
 });
 $('video-frame').addEventListener('click', togglePause);
 $('pause-btn').addEventListener('click', togglePause);
@@ -528,19 +604,42 @@ $('add-rep-btn').addEventListener('click', () => adjustReps('/api/add-rep'));
 $('reset-btn').addEventListener('click', () => {
     if (!confirm('반복 횟수를 리셋하시겠습니까?')) return;
     state.unbroken = false;
+    resetTimer();
     adjustReps('/api/reset-counter');
+});
+$('timer-btn').addEventListener('click', () => {
+    if (state.timerStartedAt !== null) {
+        stopTimer();
+        return;
+    }
+    state.timerStartedAt = performance.now();
+    renderTimer();
+});
+$('timer-toggle-btn').addEventListener('click', () => {
+    state.timerOn = true;
+    renderTimer();
+});
+$('timer-off-btn').addEventListener('click', () => {
+    if (elapsedTime() > 0 && !confirm('시간 측정을 끄면 기록이 지워집니다. 끌까요?')) return;
+    state.timerOn = false;
+    resetTimer();
 });
 $('unbroken-btn').addEventListener('click', () => {
     state.unbroken = !state.unbroken;  // 다시 누르면 취소
-    if (state.unbroken) {
-        showBanner('UNBROKEN!', `${state.bib ? `BIB ${state.bib} · ` : ''}${state.repCount}개 달성`);
-    }
+    state.unbrokenUnseen = state.unbroken;
+    if (state.unbroken) showUnbrokenBanner();
     render();
 });
 $('judge-call-btn').addEventListener('click', () => {
     state.judgeCalled = !state.judgeCalled;
     render();
 });
+
+all('.rule-btn').forEach((btn) => btn.addEventListener('click', async () => {
+    const data = await post('/api/set-mode', { official: btn.dataset.official === 'true' });
+    if (data) state.official = data.official;
+    render();
+}));
 
 $('goal-input').addEventListener('change', async (e) => {
     const goal = parseInt(e.target.value, 10);

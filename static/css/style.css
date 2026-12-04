@@ -70,7 +70,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); ou
     border-radius: 20px;
     padding: 1.8rem 1.5rem 1.5rem;
 }
-.mode-card.primary { border-color: var(--yellow); }
+.mode-card:hover, .mode-card:focus-within { border-color: var(--yellow); }
 .mode-icon { width: 84px; height: 84px; }
 .mode-icon .accent { stroke: var(--yellow); fill: none; }
 .mode-card h2 { font-size: 2.2rem; font-weight: 900; margin-top: 0.8rem; }
@@ -85,8 +85,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); ou
     font-size: 1.15rem;
     font-weight: 800;
 }
-.mode-card.primary .mode-start { background: var(--yellow); border-color: var(--yellow); color: #111; }
-.mode-start:hover { filter: brightness(1.2); }
+.mode-card:hover .mode-start,
+.mode-card:focus-within .mode-start { background: var(--yellow); border-color: var(--yellow); color: #111; }
+.mode-start:hover { filter: brightness(1.1); }
 
 /* 판정 화면 공통 */
 /* 태블릿·PC에서 스크롤 없이 한 화면에 (아주 낮은 창에서만 스크롤) */
@@ -102,15 +103,29 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); ou
 }
 .board-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .title-btn { background: none; border: none; text-align: left; }
+.header-right { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.6rem; }
+.home-btn {
+    min-height: 3rem;
+    padding: 0.5rem 1.3rem;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 1.05rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.home-btn:hover { border-color: var(--yellow); color: var(--yellow); }
 .board-brand { display: block; color: var(--yellow); font-weight: 800; font-size: 0.95rem; }
 .board-title { display: block; font-weight: 900; font-size: clamp(1.4rem, 3.5vw, 2.4rem); line-height: 1.2; }
 .live-badge {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem 1.1rem;
+    min-height: 3rem;
+    padding: 0.5rem 1.3rem;
     border: 1px solid var(--border);
     border-radius: 999px;
+    font-size: 1.05rem;
     font-weight: 800;
     white-space: nowrap;
 }
@@ -147,8 +162,11 @@ body[data-mode="athlete"] .judge-only { display: none; }
 .camera-card { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
 .card-head, .camera-foot, .reps-head, .reps-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
 .detect-badge { padding: 0.3rem 0.9rem; border-radius: 999px; background: #2b2f32; color: var(--muted); font-weight: 800; font-size: 0.9rem; }
+.rule-switch { display: flex; margin: -0.5rem 0 -0.5rem auto;border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.rule-btn { min-height: 2.75rem; padding: 0.5rem 1.2rem; background: none; border: none; border-radius: 999px; color: var(--muted); font-size: 1rem; font-weight: 800; white-space: nowrap; }
+.rule-btn[aria-pressed="true"] { background: var(--yellow); color: #111; }
 .detect-badge.on { background: #0f3822; color: var(--green); }
-.video-frame { position: relative; flex: 1; min-height: 0; background: #1d2b22; border-radius: 14px; overflow: hidden; cursor: pointer; }
+.video-frame { position: relative; flex: 1; min-height: 0; background: transparent; border-radius: 14px; overflow: hidden; cursor: pointer; }
 .video-feed { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .pose-overlay { pointer-events: none; }
 .start-btn {
@@ -229,6 +247,16 @@ body[data-mode="athlete"] .judge-only { display: none; }
 .cheer-title { color: var(--yellow); font-size: clamp(2rem, min(4vw, 7vh), 3.4rem); font-weight: 900; }
 .cheer-text { color: #d9dcdf; margin-top: 0.4rem; font-size: 1.1rem; }
 
+.timer-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-top: 0.4rem; }
+.timer-row[hidden] { display: none; }
+.timer { font-size: 1.7rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.timer-btn { padding: 0.25rem 1.1rem; border: none; border-radius: 12px; background: var(--yellow); color: #111; font-size: 1.1rem; font-weight: 900; white-space: nowrap; }
+.athlete-timer { justify-content: center; }
+.athlete-timer .timer { font-size: clamp(2.4rem, 7vh, 4rem); }
+.timer-toggle { width: 100%; margin-top: 0.4rem; padding: 0.35rem; background: none; border: 2px dashed var(--yellow); border-radius: 12px; color: var(--yellow); font-size: 1.1rem; font-weight: 900; }
+.timer-toggle[hidden] { display: none; }
+.timer-actions { display: flex; align-items: center; gap: 0.5rem; }
+.timer-off { padding: 0.25rem 0.7rem; background: none; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); font-weight: 800; white-space: nowrap; }
 .action-gold { border-color: var(--yellow); color: var(--yellow); }
 .action-gold[aria-pressed="true"] { background: var(--yellow); color: #111; }
 .action-call { display: flex; align-items: center; justify-content: center; gap: 0.6rem; border-color: var(--text); }
@@ -257,11 +285,49 @@ body[data-mode="athlete"] .judge-only { display: none; }
 
 @keyframes pulse { 50% { transform: scale(1.12); } }
 
-/* 태블릿 세로: 카메라와 조작 버튼을 위아래로 한 화면에 */
-@media (orientation: portrait) {
-    .rotate-hint { display: block; }
-    .board { min-height: 940px; }
-    .board-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+/* 가로로 넓은 창: 카메라 칸이 영상 비율을 따라가고, 오른쪽 열은 카메라 높이에 맞춘다 */
+@media (min-aspect-ratio: 5/4) {
+    /* 전체 폭은 창 높이에서 계산: 24rem은 영상 외 요소 높이, 2.89는 16:9 영상 높이 → 화면 폭 */
+    .board { max-width: max(900px, calc((100vh - 24rem) * 2.89 + 6rem)); max-width: max(900px, calc((100dvh - 24rem) * 2.89 + 6rem)); height: auto; min-height: 0; }
+    .board-main { flex: none; }
+    .video-frame { flex: 1 0 auto; aspect-ratio: var(--video-ratio, 16 / 9); }
+    .side { justify-content: space-between; }
+    .judge-actions { max-height: 16rem; }
+}
+
+/* 큰 화면(또는 브라우저를 축소한 경우): 글씨와 버튼도 화면 크기에 맞춰 키움 */
+@media (min-aspect-ratio: 5/4) and (min-width: 1600px) and (min-height: 850px) {
+    html { font-size: clamp(16px, min(0.84vw, 1.75vh), 28px); }
+    .board { width: min(100%, 120rem); }  /* 글씨가 최대(28px)에 닿으면 화면 폭도 더 커지지 않음 */
+}
+
+/* 높은 가로 창: 남는 높이를 빈칸 대신 횟수 칸과 판정 버튼이 나눠 가짐 */
+@media (min-aspect-ratio: 5/4) and (min-height: 821px) {
+    .side.judge-only { justify-content: flex-start; }
+    .side.judge-only > .card { display: flex; flex-direction: column; flex: 1 0 auto; }
+    .side.judge-only .reps-row { flex: 1; }
+    .side.judge-only .reps { font-size: 2.6rem; }
+    .side.judge-only .reps strong { font-size: clamp(4.2rem, 13vh, 12rem); line-height: 1; }
+    .side.judge-only .squat-status.big { font-size: clamp(2.8rem, 6vh, 5rem); }
+    .side.judge-only .judge-actions { flex: 1 0 auto; }
+}
+
+/* 낮은 가로 창에서 시간 측정 줄이 늘어도 한 화면에 들어가게 */
+@media (min-aspect-ratio: 5/4) and (max-height: 820px) {
+    .judge-only .card { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+    .side.judge-only, .judge-only .side-tools { gap: 0.45rem; }
+    .judge-only .action-outline { padding-top: 0.45rem; padding-bottom: 0.45rem; }
+    .judge-only .judge-actions { min-height: 3.2rem; }
+    .judge-only .judge-actions .action { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+    .judge-only .reps strong { font-size: 2.8rem; }
+}
+
+/* 세로이거나 정사각형에 가까운 창: 카메라를 위에 전체 폭으로, 조작 버튼은 아래에.
+   카메라 칸이 영상 비율을 따라가서 위아래 빈 띠가 생기지 않는다 (넘치면 스크롤) */
+@media (max-aspect-ratio: 5/4) {
+    .board { height: auto; min-height: 100vh; min-height: 100dvh; }
+    .board-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+    .video-frame { flex: none; aspect-ratio: var(--video-ratio, 16 / 9); max-height: 62vh; }
     .side { gap: 0.7rem; }
     .side-row { gap: 0.7rem; }
     .side .card { padding: 0.8rem 1rem; }
@@ -269,7 +335,7 @@ body[data-mode="athlete"] .judge-only { display: none; }
     .reps strong { font-size: 3.2rem; }
     .progress { height: 14px; margin-top: 0.4rem; }
     .action { padding: 1rem 0.6rem; font-size: 1.6rem; }
-    .side-tools { grid-template-columns: repeat(3, 1fr); gap: 0.7rem; }
+    .side-tools { grid-template-columns: repeat(2, 1fr); gap: 0.7rem; }
     .side-tools .action { padding: 0.7rem 0.3rem; font-size: 1rem; white-space: normal; }
 
     /* 심판: 배번/목표와 횟수를 나란히 두어 카메라 높이를 확보 */
@@ -278,12 +344,28 @@ body[data-mode="athlete"] .judge-only { display: none; }
     .judge-actions { min-height: 4.5rem; }
     .judge-only .squat-status.big { font-size: 2.2rem; }
 
-    /* 멀리서 보는 선수는 횟수가 위에 크게 */
-    body[data-mode="athlete"] .board-main { grid-template-rows: auto minmax(0, 1fr); }
-    body[data-mode="athlete"] .side.athlete-only { order: -1; display: grid; grid-template-columns: 1fr 1.3fr; }
+    body[data-mode="athlete"] .side.athlete-only { display: grid; grid-template-columns: 1fr 1.3fr; }
     .athlete-only .cheer { grid-column: 1 / -1; min-height: 7.5rem; }
     .pill-big { font-size: 2.8rem; }
     .reps.huge strong { font-size: 6rem; }
+}
+
+@media (orientation: portrait) {
+    .rotate-hint { display: block; }
+    /* 세로로 든 태블릿에서 멀리서 보는 선수는 횟수가 위에 크게 */
+    body[data-mode="athlete"] .side.athlete-only { order: -1; }
+}
+
+/* 좁은 세로 창: 배번 6칸과 목표 횟수가 잘리지 않게 */
+/* 좁은 창: 상단 버튼 세 개가 한 줄에 들어가도록 */
+@media (max-width: 900px) {
+    .header-right { flex-wrap: nowrap; gap: 0.4rem; }
+    .home-btn, .live-badge { padding-left: 0.8rem; padding-right: 0.8rem; font-size: 0.9rem; }
+    .board-brand { font-size: 0.75rem; }
+}
+
+@media (orientation: portrait) and (max-width: 700px) {
+    .side-row .pill { padding-left: 0.2rem; padding-right: 0.2rem; font-size: 1.3rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

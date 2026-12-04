@@ -113,3 +113,11 @@ def test_keeps_same_leg_unless_other_is_clearly_better():
         points[i]['confidence'] = 0.99
     points[11]['confidence'] = points[13]['confidence'] = points[15]['confidence'] = 0.6
     assert analyzer.analyze(points, 'left')['knee_angles']['side'] == 'right'
+
+
+def test_judge_can_switch_rule_mode(client):
+    path = '/api/set-mode'
+    assert client.post(path, json={'official': 'yes'}, headers=headers('one')).status_code == 400
+    assert client.post(path, json={'official': True}, headers=headers('one')).status_code == 200
+    assert client.get('/api/data', headers=headers('one')).get_json()['official'] is True
+    assert client.get('/api/data', headers=headers('two')).get_json()['official'] is False

@@ -66,11 +66,16 @@ def test_shallow_attempt_is_not_counted_and_guidance_expires():
     assert session.guidance == ''
 
 
-def test_going_down_again_before_standing_warns():
+def test_counts_again_without_standing_fully():
     session = standing()
-    feed(session, 0.5, -0.2, 0.5, -0.2)
-    assert session.rep_count == 1  # 일어서지 않고 다시 앉은 것은 세지 않음
-    assert session.guidance == GUIDANCE_NOT_STANDING
+    feed(session, 0.5, -0.2, 0.6, -0.2)
+    assert (session.rep_count, session.guidance) == (2, '')
+
+
+def test_small_rise_from_bottom_does_not_count_twice():
+    session = standing()
+    feed(session, 0.5, -0.2, 0.4, 0.1, 0.45, 0.0)
+    assert session.rep_count == 1
 
 
 def test_missing_person_and_missing_legs():
@@ -167,3 +172,43 @@ def test_not_green_before_standing_is_confirmed():
     session = SquatSession()
     feed(session, 0.1)
     assert (session.rep_count, session.depth_state) == (0, 'SHALLOW')
+
+
+def knee_frame(height, knee):
+    data = analysis(height)
+    data['knee_angles']['average_knee_angle'] = knee
+    return data
+
+
+def test_practice_counts_by_knee_angle_alone():
+    session = standing()
+    run(session, knee_frame(0.6, 120), knee_frame(0.4, 85), knee_frame(0.55, 90), knee_frame(0.45, 84))
+    assert session.rep_count == 1  # 무릎이 덜 펴지면 다시 세지 않음
+    run(session, knee_frame(0.6, 110), knee_frame(0.4, 80))
+    assert session.rep_count == 2
+
+
+def test_knee_just_above_limit_is_not_enough():
+    session = standing()
+    run(session, knee_frame(0.6, 120), knee_frame(0.4, 86), knee_frame(1.0, 175))
+    assert session.rep_count == 0
+
+
+def test_official_mode_needs_hip_below_knee():
+    session = standing()
+    session.set_official(True)
+    run(session, knee_frame(0.5, 100), knee_frame(0.1, 70), knee_frame(0.0, 70))
+    assert (session.rep_count, session.depth_state) == (0, 'SHALLOW')
+    run(session, knee_frame(-0.05, 65))
+    assert (session.rep_count, session.depth_state) == (1, 'DEEP')
+
+
+def test_official_mode_needs_full_stand_between_reps():
+    session = standing()
+    session.set_official(True)
+    feed(session, 0.5, -0.2, 0.6, -0.2)
+    assert (session.rep_count, session.guidance) == (1, GUIDANCE_NOT_STANDING)
+    feed(session, 1.0, -0.2)
+    assert session.rep_count == 2
+    session.reset()
+    assert session.official is True
