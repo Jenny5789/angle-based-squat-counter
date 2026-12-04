@@ -32,9 +32,15 @@ STANDING_ANGLE = 150.0
 CALIBRATION_WEIGHT = 0.3   # 새로 선 자세를 볼 때마다 기준을 갱신하는 비율
 
 # 선 자세의 어깨 너비 / 몸통 길이가 이보다 크면 정면에 가깝다고 판단
-# (대략 정면 기준 45도 미만. 영상으로 조정 필요)
-MAX_SHOULDER_RATIO = 0.5
+# 45도 대각선은 인정해야 함: 정면 값이 약 0.75~0.85면 45도에서는 약 0.53~0.60
+# (계산으로 정한 값. 영상으로 조정 필요)
+MAX_SHOULDER_RATIO = 0.6
 ORIENTATION_FRAMES = 5
+# 카운트를 시작한 뒤에는 정면으로 선 모습이 이 시간 넘게 이어질 때만 멈춘다.
+# 앉기 시작하는 순간(아직 선 자세로 보임)에는 상체가 숙여져 어깨가 잠깐 넓게 보임
+FRONT_SECONDS_TO_STOP = 1.5
+# 선 자세에서 두 어깨가 모두 이 프레임 수만큼 이어서 안 보이면 상체가 잘렸다고 알림
+CUT_OFF_FRAMES = 5
 
 GUIDANCE_STAND_FIRST = '똑바로 선 자세에서 시작하세요'
 GUIDANCE_TURN = '몸을 옆으로 돌려주세요'
@@ -42,6 +48,7 @@ GUIDANCE_SHALLOW = '더 깊숙이 앉으세요'
 GUIDANCE_NOT_STANDING = '완전히 일어선 후 다시 앉으세요'  # 대회 모드에서만
 GUIDANCE_NO_PERSON = '카메라 앞에 서주세요'
 GUIDANCE_NO_LEGS = '몸 전체(엉덩이~발목)가 보이도록 카메라에서 물러나 주세요'
+GUIDANCE_FULL_BODY = '머리부터 발끝까지 보이게 해 주세요'  # 알림만, 카운트는 계속
 
 
 class SquatSession:
@@ -132,7 +139,11 @@ class SquatSession:
         thigh = angles.get('thigh_length')
         if standing:
             self._calibrate(thigh)
-            self._watch_orientation(angles.get('shoulder_ratio'))
+            if angles.get('shoulders_visible') == 0:
+                self._cut_off_frames += 1  # 방향은 알 수 없으므로 이전 판단을 유지
+            else:
+                self._cut_off_frames = 0
+                self._watch_orientation(angles.get('shoulder_ratio'))
         if thigh and self._standing_thigh:
             # 지금 보이는 길이가 아니라 선 자세의 허벅지 길이로 나눈 값으로 변환
             height *= thigh / self._standing_thigh
@@ -142,7 +153,13 @@ class SquatSession:
         deep = self.is_deep(height, average)
         self.depth_state = 'DEEP' if self.armed and deep else 'SHALLOW'
 
-        if standing and self.facing_front:
+        if not (standing and self.facing_front):
+            self._front_since = None
+        elif self._front_since is None:
+            self._front_since = now
+
+        if self._front_since is not None and (
+                not self.armed or now - self._front_since >= FRONT_SECONDS_TO_STOP):
             self.armed = False
             self._standing_frames = 0
             self.rep_state = 'UP'
@@ -154,11 +171,15 @@ class SquatSession:
             self._standing_frames = self._standing_frames + 1 if standing else 0
             self.armed = self._standing_frames >= STANDING_FRAMES_TO_START
             self.counter_state = 'UP' if self.armed else 'READY'
-            self.guidance = '' if self.armed else GUIDANCE_STAND_FIRST
+            # 정면이라 시작하지 못한 상태면, 앉는 중에도 진짜 이유를 계속 알려 줌
+            if self.facing_front:
+                self.guidance = GUIDANCE_TURN
+            else:
+                self.guidance = self._framing_guidance() or ('' if self.armed else GUIDANCE_STAND_FIRST)
             return
 
         self.update_height(height, average)
-        self.guidance = self._active_transient_guidance()
+        self.guidance = self._active_transient_guidance() or self._framing_guidance()
 
     def is_deep(self, height, knee):
         """앉음 깊이를 채웠는지. 대회 모드는 엉덩이 높이만, 연습 모드는
@@ -236,15 +257,21 @@ class SquatSession:
             self._standing_thigh += CALIBRATION_WEIGHT * (thigh - self._standing_thigh)
 
     def _watch_orientation(self, ratio):
-        if ratio is not None:
-            self._shoulders.append(ratio)
+        # 선 자세인데 어깨 너비를 잴 수 없으면 한쪽 어깨가 가려진 것(옆모습)으로 봄.
+        # 건너뛰면 이전의 정면 값이 남아, 옆으로 돌아도 계속 정면으로 판단함
+        self._shoulders.append(0.0 if ratio is None else ratio)
 
     def _disarm(self):
         self.armed = False
         self._standing_thigh = None
         self._shoulders = deque(maxlen=ORIENTATION_FRAMES)
         self._standing_frames = 0
+        self._front_since = None
+        self._cut_off_frames = 0
         self.rep_state = 'UP'
+
+    def _framing_guidance(self):
+        return GUIDANCE_FULL_BODY if self._cut_off_frames >= CUT_OFF_FRAMES else ''
 
     def _set_transient_guidance(self, message):
         self._transient_guidance = message

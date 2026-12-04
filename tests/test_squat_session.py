@@ -1,5 +1,5 @@
 from src.squat_session import (
-    GUIDANCE_NO_LEGS, GUIDANCE_NO_PERSON, GUIDANCE_NOT_STANDING,
+    GUIDANCE_FULL_BODY, GUIDANCE_NO_LEGS, GUIDANCE_NO_PERSON, GUIDANCE_NOT_STANDING,
     GUIDANCE_SHALLOW, GUIDANCE_STAND_FIRST,
     GUIDANCE_TURN, SquatSession,
 )
@@ -158,6 +158,72 @@ def test_facing_front_is_not_counted_until_turned():
     assert (session.rep_count, session.guidance) == (0, GUIDANCE_TURN)
     run(session, *[pose(100, 100, 0.25)] * 8, pose(50, 80), pose(10, 70), pose(100, 100))
     assert session.rep_count == 1
+
+
+def test_squatting_while_front_keeps_turn_guidance():
+    session = SquatSession()
+    run(session, *[pose(100, 100, 0.75)] * 3, pose(50, 80, 0.75), pose(10, 60, 0.75))
+    assert (session.rep_count, session.guidance) == (0, GUIDANCE_TURN)
+
+
+def test_hidden_shoulder_after_front_counts_as_side():
+    session = SquatSession()
+    run(session, *[pose(100, 100, 0.75)] * 3, *[pose(100, 100, None)] * 8)
+    run(session, pose(50, 80), pose(10, 70), pose(100, 100))
+    assert session.rep_count == 1
+
+
+def test_shoulders_widening_as_descent_starts_still_counts():
+    # 실제 기록: 옆으로 서서 준비된 뒤, 앉기 시작할 때(아직 선 자세로 보임) 어깨 값이 커짐
+    clock = FakeClock()
+    session = SquatSession(clock=clock)
+    run(session, *[pose(100, 100, None)] * 5)
+    for frame in [pose(95, 100, 0.8)] * 8 + [pose(50, 80), pose(10, 70)]:
+        clock.now += 0.05
+        session.process(frame)
+    assert session.rep_count == 1
+
+
+def test_turning_to_front_and_staying_stops_counting():
+    clock = FakeClock()
+    session = SquatSession(clock=clock)
+    run(session, *[pose(100, 100, 0.25)] * 5)
+    for _ in range(40):  # 정면으로 돌아 2초 동안 서 있음
+        clock.now += 0.05
+        session.process(pose(100, 100, 0.8))
+    assert session.guidance == GUIDANCE_TURN
+    run(session, pose(50, 80, 0.8), pose(10, 70, 0.8))
+    assert session.rep_count == 0
+
+
+def test_diagonal_45_degrees_is_counted():
+    # 정면 어깨 값 0.8인 사람이 45도 돌면 약 0.57
+    session = SquatSession()
+    run(session, *[pose(100, 100, 0.57)] * 3, pose(50, 80, 0.57), pose(10, 70, 0.57))
+    assert session.rep_count == 1
+
+
+def cut_pose(vertical, thigh):
+    """두 어깨가 모두 화면에 없는 프레임"""
+    data = pose(vertical, thigh, None)
+    data['knee_angles']['shoulders_visible'] = 0
+    return data
+
+
+def test_warns_when_upper_body_is_cut_off_but_still_counts():
+    session = SquatSession()
+    run(session, *[cut_pose(100, 100)] * 8)
+    assert session.guidance == GUIDANCE_FULL_BODY
+    run(session, cut_pose(50, 80), cut_pose(10, 70))
+    assert session.rep_count == 1
+
+
+def test_no_cut_off_warning_when_one_shoulder_is_hidden_or_briefly_lost():
+    session = SquatSession()
+    side = pose(100, 100, None)
+    side['knee_angles']['shoulders_visible'] = 1
+    run(session, *[side] * 8, cut_pose(100, 100), cut_pose(100, 100))
+    assert session.guidance == ''
 
 
 def test_counts_the_moment_depth_turns_green():

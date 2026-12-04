@@ -152,6 +152,9 @@ class SquatAnalyzer:
             'side': None,
             'thigh_length': None,
             'shoulder_ratio': self.shoulder_ratio(landmarks),
+            'shoulders_visible': sum(
+                landmarks[i]['confidence'] >= self.confidence_threshold
+                for i in (self.LEFT_SHOULDER, self.RIGHT_SHOULDER)),
         }
         if usable:
             _, angle, hip, knee, result['side'] = max(usable, key=lambda leg: leg[0])

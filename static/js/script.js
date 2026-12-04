@@ -403,6 +403,7 @@ const GUIDANCE_TITLES = [
     ['똑바로 선', 'STAND TALL!'],
     ['옆으로', 'TURN SIDE!'],
     ['물러나', 'STEP BACK!'],
+    ['발끝까지', 'FULL BODY!'],
 ];
 
 function cheerMessage(status) {
@@ -414,7 +415,7 @@ function cheerMessage(status) {
         const match = GUIDANCE_TITLES.find(([word]) => state.guidance.includes(word));
         return [match ? match[1] : 'CHECK!', state.guidance];
     }
-    if (!state.cameraOn) return ['READY?', '카메라를 켜고 옆으로 서세요.'];
+    if (!state.cameraOn) return ['READY?', '카메라를 켜고 45도 대각선으로 서세요.'];
     if (status === 'DOWN') return ['GOOD REP!', '일어나면서 공을 던지세요.'];
     if (state.counterState === 'DESCENDING') return ['GO LOWER!', '초록색이 될 때까지 앉으세요.'];
     return ['KEEP GOING!', '정확한 자세로 목표 개수까지 진행하세요.'];
@@ -704,8 +705,8 @@ const TOUR_STEPS = [
     {
         view: 'athlete',
         targets: [['.video-frame'], ['.side.athlete-only']],
-        title: '전신이 보이게 <em>대각선</em>으로 서 주세요',
-        text: '측면도 가능합니다. 정면에서는 개수를 세지 않습니다.',
+        title: '전신이 보이게 <em>45도 대각선</em>으로 서 주세요',
+        text: '카메라는 무릎~허리 높이에 두세요. 측면도 가능하며,\n정면에서는 개수를 세지 않습니다.',
     },
 ];
 let tourStep = 0;

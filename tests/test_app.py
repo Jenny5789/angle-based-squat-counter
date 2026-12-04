@@ -96,6 +96,13 @@ def test_uses_more_confident_leg():
     assert angles['hip_height'] == pytest.approx(1.0)
 
 
+def test_reports_how_many_shoulders_are_visible():
+    points = FakeDetector().get_landmarks(None)
+    assert app_module.analyzer.analyze(points)['knee_angles']['shoulders_visible'] == 0
+    points[5] = {'x': 90.0, 'y': 0.0, 'confidence': 0.9}
+    assert app_module.analyzer.analyze(points)['knee_angles']['shoulders_visible'] == 1
+
+
 def test_judge_can_add_and_remove_reps(client):
     for path in ('add-rep', 'add-rep', 'no-rep'):
         client.post(f'/api/{path}', headers=headers('one'))
