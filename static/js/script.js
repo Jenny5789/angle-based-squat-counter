@@ -692,6 +692,7 @@ $('bib-input').addEventListener('change', async (e) => {
 // 사용법 안내: 실제 화면을 비추며 5단계로 설명한다. 카메라는 켜지 않는다.
 // 이 기기에서 처음 접속하면 열고, 닫은 뒤에는 '사용법 보기'로만 연다
 const TOUR_KEY = 'absc-tour-seen';
+const TOUR_MODE_NAMES = { home: '모드 선택', judge: '심판 모드', athlete: '선수 모드' };
 const TOUR_STEPS = [
     {
         view: 'home',
@@ -721,7 +722,7 @@ const TOUR_STEPS = [
         view: 'athlete',
         targets: [['.video-frame'], ['.side.athlete-only']],
         title: '전신이 보이게 <em>45도 대각선</em>으로 서 주세요',
-        text: '카메라는 무릎~허리 높이에 두세요. 측면도 가능하며,\n정면에서는 개수를 세지 않습니다.',
+        text: '선수 모드는 개수를 크게 보여 줍니다. 카메라는 무릎~허리\n높이에 두세요. 측면도 가능, 정면은 세지 않습니다.',
     },
 ];
 let tourStep = 0;
@@ -809,6 +810,8 @@ function showTourStep(step) {
     const last = step === TOUR_STEPS.length - 1;
     showView(view);
     $('tour-count').textContent = `${step + 1} / ${TOUR_STEPS.length}`;
+    $('tour-mode').textContent = TOUR_MODE_NAMES[view];
+    $('tour-mode').dataset.view = view;
     all('.tour-dots i').forEach((dot, i) => dot.classList.toggle('on', i <= step));
     $('tour-title').innerHTML = title;  // TOUR_STEPS의 고정 문구만 들어감
     $('tour-text').textContent = text;
