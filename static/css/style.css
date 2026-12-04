@@ -206,8 +206,6 @@ body[data-mode="athlete"] .judge-only { display: none; }
 .knee strong { color: var(--text); font-size: 2.2rem; margin-left: 0.4rem; }
 .knee small { margin-left: 0.6rem; font-size: 0.9rem; white-space: nowrap; }
 .knee small b { color: var(--text); }
-.squat-status { color: var(--yellow); font-weight: 900; font-size: 2rem; }
-.squat-status.big { font-size: 2.8rem; }
 .tuning { color: var(--muted); font-size: 0.85rem; text-align: center; }
 .tuning strong { color: var(--text); }
 .video-controls { display: flex; gap: 0.6rem; }
@@ -366,7 +364,6 @@ body[data-mode="athlete"] .judge-only { display: none; }
     .side.judge-only .reps-row { flex: 1; }
     .side.judge-only .reps { font-size: 2.6rem; }
     .side.judge-only .reps strong { font-size: clamp(4.2rem, 13vh, 12rem); line-height: 1; }
-    .side.judge-only .squat-status.big { font-size: clamp(2.8rem, 6vh, 5rem); }
     .side.judge-only .judge-actions { flex: 1 0 auto; }
 }
 
@@ -400,7 +397,6 @@ body[data-mode="athlete"] .judge-only { display: none; }
     body[data-mode="judge"] .side.judge-only { display: grid; grid-template-columns: 1fr 1fr; }
     .judge-actions, .side-tools { grid-column: 1 / -1; }
     .judge-actions { min-height: 4.5rem; }
-    .judge-only .squat-status.big { font-size: 2.2rem; }
 
     body[data-mode="athlete"] .side.athlete-only { display: grid; grid-template-columns: 1fr 1.3fr; }
     .athlete-only .cheer { grid-column: 1 / -1; min-height: 7.5rem; }

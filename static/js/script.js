@@ -428,7 +428,6 @@ function render() {
         $(id).textContent = value ? `${Math.round(value)}°` : '--';
     }
     $('angle').textContent = state.angle ? `${Math.round(state.angle)}°` : '--°';
-    all('.js-status').forEach((el) => { el.textContent = status; });
     all('.js-target').forEach((el) => { el.textContent = state.repTarget; });
     all('.js-progress').forEach((el) => { el.style.width = `${percent}%`; });
     all('.js-reps').forEach((el) => {
