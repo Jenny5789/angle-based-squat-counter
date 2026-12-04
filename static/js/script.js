@@ -444,7 +444,7 @@ function render() {
     $('tune-rule').textContent = state.official ? '(0.00 미만 통과)' : '(0.20 이하 또는 무릎 85° 이하 통과)';
     all('.js-rule-name').forEach((el) => { el.textContent = state.official ? '대회 규정' : '일반 기준'; });
     $('rule-desc').textContent = state.official
-        ? '규정대로 엄격하게 판정'
+        ? '대회 규정대로 엄격하게 판정'
         : '무릎 높이까지 앉으면 인정';
 
     // 기준값 조정용 수치
@@ -674,42 +674,180 @@ $('bib-input').addEventListener('change', async (e) => {
     render();
 });
 
-// 사용법 안내: 이 기기에서 처음 접속하면 열고, 닫은 뒤에는 ? 버튼으로만 연다
-const GUIDE_KEY = 'absc-guide-seen';
-const guideSlides = all('.guide-slide');
-let guideStep = 0;
+// 사용법 안내: 실제 화면을 비추며 5단계로 설명한다. 카메라는 켜지 않는다.
+// 이 기기에서 처음 접속하면 열고, 닫은 뒤에는 '사용법 보기'로만 연다
+const TOUR_KEY = 'absc-tour-seen';
+const TOUR_STEPS = [
+    {
+        view: 'home',
+        targets: [['.mode-cards']],
+        title: '먼저 <em>사용 모드</em>를 선택하세요',
+        text: '심판은 판정을 관리하고, 선수는 개수를 확인합니다.',
+    },
+    {
+        view: 'judge',
+        targets: [['.camera-card .rule-switch']],
+        title: '스쿼트 <em>판정 기준</em>을 선택하세요',
+        text: '대회 규정은 엉덩이가 무릎보다 아래까지 내려가야 인정합니다.',
+    },
+    {
+        view: 'judge',
+        targets: [['.judge-actions'], ['#reset-btn']],
+        title: '실시간으로 <em>스쿼트 깊이를 판정</em>하세요',
+        text: '개수는 자동으로 올라가고, 틀린 판정은 버튼으로 바로잡습니다.',
+    },
+    {
+        view: 'judge',
+        targets: [['#unbroken-btn'], ['#judge-call-btn']],
+        title: '<em>UNBROKEN</em>과 <em>심판 호출</em>',
+        text: '쉬지 않고 해냈으면 UNBROKEN 달성을,\n헤드 저지가 필요하면 CALL HEAD JUDGE를 누르세요.',
+    },
+    {
+        view: 'athlete',
+        targets: [['.video-frame'], ['.side.athlete-only']],
+        title: '전신이 보이게 <em>대각선</em>으로 서 주세요',
+        text: '측면도 가능합니다. 정면에서는 개수를 세지 않습니다.',
+    },
+];
+let tourStep = 0;
+let tourReturn = null;  // 안내를 열기 전 화면
 
-function showGuideStep(step) {
-    const last = guideSlides.length - 1;
-    guideStep = step;
-    guideSlides.forEach((slide, i) => { slide.hidden = i !== step; });
-    all('.guide-dots i').forEach((dot, i) => dot.classList.toggle('on', i === step));
+function showView(view) {
+    $('home').hidden = view !== 'home';
+    $('board').hidden = view === 'home';
+    if (view !== 'home') document.body.dataset.mode = view;
+}
+
+/** 사각형들을 모두 감싸는 사각형 하나 */
+function unionOf(rects) {
+    const left = Math.min(...rects.map((r) => r.left));
+    const top = Math.min(...rects.map((r) => r.top));
+    return {
+        left,
+        top,
+        width: Math.max(...rects.map((r) => r.left + r.width)) - left,
+        height: Math.max(...rects.map((r) => r.top + r.height)) - top,
+    };
+}
+
+/** 비출 요소들을 감싸는 사각형 (여백 포함) */
+function boundsOf(selectors) {
+    const around = unionOf(selectors.map((s) => document.querySelector(s).getBoundingClientRect()));
+    const pad = 6;
+    return {
+        left: around.left - pad,
+        top: around.top - pad,
+        width: around.width + pad * 2,
+        height: around.height + pad * 2,
+    };
+}
+
+/** 설명 카드는 비추는 곳 바로 옆(아래·위·사이)에 붙여 둔다. 자리가 없으면 가장 덜 가리는 곳 */
+function placeTourCard(holes) {
+    const card = $('tour-card');
+    const { offsetWidth: width, offsetHeight: height } = card;
+    const { clientWidth, clientHeight } = $('guide');
+    const edge = 12;
+    const space = 20;  // 비추는 곳과 카드 사이
+    const middle = (clientWidth - width) / 2;
+    const centerX = (r) => r.left + r.width / 2 - width / 2;
+    const centerY = (r) => r.top + r.height / 2 - height / 2;
+    const below = (r) => [centerX(r), r.top + r.height + space];
+    const above = (r) => [centerX(r), r.top - height - space];
+    const beside = (r) => [[r.left - width - space, centerY(r)], [r.left + r.width + space, centerY(r)]];
+    const around = unionOf(holes);
+    const spots = [below(around), above(around)];
+    if (holes.length === 2) {
+        const [upper, lower] = [...holes].sort((a, b) => a.top - b.top);
+        spots.push([middle, (upper.top + upper.height + lower.top) / 2 - height / 2]);
+    }
+    spots.push(...beside(around), ...holes.flatMap((h) => [below(h), above(h)]),
+        [middle, clientHeight - height - edge], [middle, edge]);
+
+    const clamp = (value, size, limit) => Math.max(edge, Math.min(value, limit - size - edge));
+    const overlap = (a, size, b, length) => Math.max(0, Math.min(a + size, b + length) - Math.max(a, b));
+    const covered = ([x, y]) => holes.reduce(
+        (sum, h) => sum + overlap(x, width, h.left, h.width) * overlap(y, height, h.top, h.height), 0);
+    const [x, y] = spots
+        .map(([left, top]) => [clamp(left, width, clientWidth), clamp(top, height, clientHeight)])
+        .reduce((best, spot) => (covered(spot) < covered(best) ? spot : best));
+    card.style.left = `${x}px`;
+    card.style.top = `${y}px`;
+}
+
+function drawSpotlight() {
+    const holes = TOUR_STEPS[tourStep].targets.map(boundsOf);
+    const shape = (hole, attrs) => {
+        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        Object.entries({ x: hole.left, y: hole.top, width: hole.width, height: hole.height, rx: 18, ...attrs })
+            .forEach(([key, value]) => rect.setAttribute(key, value));
+        return rect;
+    };
+    $('tour-holes').replaceChildren(...holes.map((h) => shape(h, {})));
+    $('tour-rings').replaceChildren(...holes.map((h) => shape(h, { class: 'tour-ring' })));
+    placeTourCard(holes);
+}
+
+function showTourStep(step) {
+    tourStep = step;
+    const { view, targets, title, text } = TOUR_STEPS[step];
+    const last = step === TOUR_STEPS.length - 1;
+    showView(view);
+    $('tour-count').textContent = `${step + 1} / ${TOUR_STEPS.length}`;
+    all('.tour-dots i').forEach((dot, i) => dot.classList.toggle('on', i <= step));
+    $('tour-title').innerHTML = title;  // TOUR_STEPS의 고정 문구만 들어감
+    $('tour-text').textContent = text;
     $('guide-prev').hidden = step === 0;
-    $('guide-skip').style.visibility = step === last ? 'hidden' : 'visible';
-    $('guide-next').textContent = step === last ? '시작하기' : '다음';
+    $('guide-skip').style.visibility = last ? 'hidden' : 'visible';
+    $('guide-next').textContent = last ? '시작하기 ›' : '다음 ›';
+    scrollToHoles(targets);
+    drawSpotlight();
+}
+
+/** 세로 화면에서는 비출 곳과 설명 카드가 함께 보이도록 화면을 내린다.
+    비출 곳의 위쪽이 화면 밖으로 밀리지는 않게 한다 */
+function scrollToHoles(targets) {
+    window.scrollTo(0, 0);
+    const { top, height } = unionOf(targets.map(boundsOf));
+    const short = top + height + $('tour-card').offsetHeight + 32 - $('guide').clientHeight;
+    if (short > 0) window.scrollBy(0, Math.max(0, Math.min(short, top - 6)));
 }
 
 function openGuide() {
-    showGuideStep(0);
+    tourReturn = { home: !$('home').hidden, mode: document.body.dataset.mode };
+    document.body.classList.add('touring');
     $('guide').showModal();
+    showTourStep(0);
     $('guide-next').focus();
 }
 
 function guideSeen() {
-    try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch (error) { return false; }
+    try { return localStorage.getItem(TOUR_KEY) === '1'; } catch (error) { return false; }
 }
 
 all('.guide-open').forEach((btn) => btn.addEventListener('click', openGuide));
 $('guide-skip').addEventListener('click', () => $('guide').close());
-$('guide-prev').addEventListener('click', () => showGuideStep(guideStep - 1));
-$('guide-next').addEventListener('click', () => {
-    if (guideStep < guideSlides.length - 1) showGuideStep(guideStep + 1);
+$('guide-prev').addEventListener('click', () => showTourStep(tourStep - 1));
+function nextTourStep() {
+    if (tourStep < TOUR_STEPS.length - 1) showTourStep(tourStep + 1);
     else $('guide').close();
+}
+$('guide-next').addEventListener('click', nextTourStep);
+// 버튼이 아닌 곳은 어디를 눌러도 다음으로. 버튼은 각자의 동작만 한다
+$('guide').addEventListener('click', (event) => {
+    if (!event.target.closest('button')) nextTourStep();
 });
 // 건너뛰기, 시작하기, Esc 모두 여기를 거친다
 $('guide').addEventListener('close', () => {
-    try { localStorage.setItem(GUIDE_KEY, '1'); } catch (error) { /* 저장이 막힌 브라우저 */ }
+    document.body.classList.remove('touring');
+    showView(tourReturn.home ? 'home' : tourReturn.mode);
+    document.body.dataset.mode = tourReturn.mode;
+    window.scrollTo(0, 0);
+    try { localStorage.setItem(TOUR_KEY, '1'); } catch (error) { /* 저장이 막힌 브라우저 */ }
 });
+['resize', 'scroll'].forEach((type) => window.addEventListener(type, () => {
+    if ($('guide').open) drawSpotlight();
+}));
 if (!guideSeen()) openGuide();
 
 // 새로고침해도 횟수, 목표, 배번을 이어서 표시

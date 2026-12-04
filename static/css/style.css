@@ -295,41 +295,32 @@ body[data-mode="athlete"] .judge-only { display: none; }
     .mode-name { margin-top: 0.3rem; font-size: 1.8rem; }
     .mode-desc { margin-top: 0.6rem; padding-top: 0.6rem; }
 }
-.guide {
-    margin: auto;
-    width: min(92vw, 38rem);
-    max-height: 94vh;
-    padding: 1.4rem 1.5rem;
-    background: var(--card);
-    color: var(--text);
-    border: 2px solid var(--border);
-    border-radius: 20px;
-    text-align: center;
-    overflow: auto;
-}
-.guide::backdrop { background: rgba(0, 0, 0, 0.75); }
-.guide h2 { margin-top: 0.8rem; font-size: 1.6rem; font-weight: 900; }
-.guide p { margin-top: 0.6rem; min-height: 5.1em; line-height: 1.7; color: #d9dcdf; }
-.guide p strong { color: var(--yellow); }
-.guide-art { display: block; width: 100%; max-height: 38vh; background: var(--bg); border-radius: 14px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.guide-art .ground { stroke: var(--border); stroke-width: 3; }
-.guide-art .body { stroke: var(--text); stroke-width: 9; }
-.guide-art .head { fill: var(--text); }
-.guide-art .device { stroke: var(--yellow); stroke-width: 4; }
-.guide-art .sight { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 7; }
-.guide-art .frame { stroke: var(--yellow); stroke-width: 3; stroke-dasharray: 10 8; }
-.guide-art .ok, .guide-art .hip { fill: var(--green); }
-.guide-art .ok-mark { stroke: #111; stroke-width: 6; }
-.guide-art .level { stroke: var(--yellow); stroke-width: 3; stroke-dasharray: 8 7; }
-.guide-art .level-text { fill: var(--yellow); font-size: 14px; font-weight: 800; }
-.guide-art .plus { fill: var(--green); font-size: 34px; font-weight: 900; }
-.guide-dots { display: flex; justify-content: center; gap: 0.5rem; margin-top: 0.8rem; }
-.guide-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
-.guide-dots i.on { background: var(--yellow); }
-.guide-nav { display: flex; gap: 0.6rem; margin-top: 1rem; }
-.guide-btn { min-height: 3rem; padding: 0.5rem 1.2rem; background: none; border: 1px solid var(--border); border-radius: 12px; font-size: 1.05rem; font-weight: 800; white-space: nowrap; }
+/* 사용법 안내: 화면 전체를 덮고, 비출 곳만 뚫어 노란 테두리를 친다 */
+.tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: none; background: transparent; color: var(--text); overflow: hidden; }
+.tour::backdrop { background: transparent; }
+.tour[open] { cursor: pointer; user-select: none; }
+.tour-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tour-dim { fill: rgba(0, 0, 0, 0.76); }
+.tour-ring { fill: none; stroke: var(--yellow); stroke-width: 3; filter: drop-shadow(0 0 8px var(--yellow)); }
+.tour-card { position: absolute; width: min(94vw, 37rem); padding: 1rem 1.2rem; background: var(--card); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); }
+.tour-top { display: flex; justify-content: space-between; align-items: center; }
+.tour-count { color: var(--muted); font-weight: 800; }
+.tour-dots { display: flex; gap: 0.5rem; }
+.tour-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
+.tour-dots i.on { background: var(--yellow); }
+.tour-title { margin-top: 0.3rem; font-size: 1.55rem; font-weight: 900; line-height: 1.4; }
+.tour-title em { color: var(--yellow); font-style: normal; border-bottom: 3px solid var(--yellow); }
+.tour-text { margin-top: 0.35rem; color: #d9dcdf; line-height: 1.5; white-space: pre-line; }
+.tour-nav { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
+.tour-btn { min-height: 3rem; padding: 0.5rem 1.2rem; background: none; border: 1px solid var(--border); border-radius: 12px; font-size: 1.05rem; font-weight: 800; white-space: nowrap; }
 #guide-skip { margin-right: auto; color: var(--muted); }
-.guide-primary { min-width: 8rem; background: var(--yellow); border-color: var(--yellow); color: #111; }
+.tour-primary { min-width: 8rem; background: var(--yellow); border-color: var(--yellow); color: #111; }
+
+/* 위아래로 쌓이는 화면에서는 안내 중에만 카메라 칸을 줄여, 위아래 버튼이 한 화면에 보이게 한다 */
+@media (max-aspect-ratio: 5/4) {
+    body.touring .video-frame { max-height: 24vh; }
+    body.touring .camera-card :is(.tuning, .video-controls, .hint) { display: none; }
+}
 
 /* 목표 달성 배너 */
 .unbroken-banner {
