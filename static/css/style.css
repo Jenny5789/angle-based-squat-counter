@@ -434,6 +434,12 @@ body[data-mode="athlete"] .judge-only { display: none; }
 
 @media (orientation: portrait) and (max-width: 700px) {
     .side-row .pill { padding-left: 0.2rem; padding-right: 0.2rem; font-size: 1.3rem; }
+    /* 선수: 휴대폰은 폭이 좁아 배번과 횟수를 위아래로 놓는다 (옆에 두면 배번이 세로로 깨짐) */
+    body[data-mode="athlete"] .side.athlete-only { grid-template-columns: minmax(0, 1fr); }
+    .pill-big { white-space: nowrap; }
+    /* 가장 좁은 휴대폰(320px)에서도 세 자리 횟수가 카드 안에 들어가게 */
+    .reps.huge { font-size: 2rem; }
+    .reps.huge strong { font-size: min(6rem, 24vw); }
 }
 
 @media (prefers-reduced-motion: reduce) {
