@@ -16,6 +16,7 @@ const state = {
     guidance: '',
     cameraError: '',    // 카메라를 켜지 못한 이유
     bib: '',
+    link: 'OFF',        // 서버 연결: OFF, LIVE, DISCONNECTED
     official: false,    // 판정 기준: false 연습, true 대회
     keypoints: [],
     side: null,
@@ -373,8 +374,20 @@ function animatePose(run) {
 // ============================================================================
 
 function setLink(text) {
+    state.link = text;
+    renderStatus();
+}
+
+/** 카메라 칸 제목 옆의 배지 하나에 연결 상태와 인식 상태를 함께 보여 준다 */
+function renderStatus() {
+    let text = 'OFF';
+    let tone = '';
+    if (state.link === 'DISCONNECTED') [text, tone] = ['연결 끊김', 'lost'];
+    else if (state.cameraOn && state.link !== 'LIVE') [text, tone] = ['연결 중', 'warn'];
+    else if (state.cameraOn && state.angle) [text, tone] = ['인식 중', 'on'];
+    else if (state.cameraOn) [text, tone] = [state.guidance.includes('몸 전체') ? '다리 안 보임' : '사람 없음', 'warn'];
     $('status').textContent = text;
-    $('live-badge').classList.toggle('on', text === 'LIVE');
+    $('live-badge').className = `live-badge ${tone}`;
 }
 
 function squatStatus() {
@@ -404,7 +417,7 @@ function cheerMessage(status) {
     if (!state.cameraOn) return ['READY?', '카메라를 켜고 옆으로 서세요.'];
     if (status === 'DOWN') return ['GOOD REP!', '일어나면서 공을 던지세요.'];
     if (state.counterState === 'DESCENDING') return ['GO LOWER!', '초록색이 될 때까지 앉으세요.'];
-    return ['KEEP GOING!', '정확한 자세로 목표 횟수까지 진행하세요.'];
+    return ['KEEP GOING!', '정확한 자세로 목표 개수까지 진행하세요.'];
 }
 
 function render() {
@@ -429,14 +442,16 @@ function render() {
 
     all('.rule-btn').forEach((btn) => btn.setAttribute('aria-pressed', btn.dataset.official === String(state.official)));
     $('tune-rule').textContent = state.official ? '(0.00 미만 통과)' : '(0.20 이하 또는 무릎 85° 이하 통과)';
+    all('.js-rule-name').forEach((el) => { el.textContent = state.official ? '대회 규정' : '일반 기준'; });
+    $('rule-desc').textContent = state.official
+        ? '규정대로 엄격하게 판정'
+        : '무릎 높이까지 앉으면 인정';
 
     // 기준값 조정용 수치
     $('tune-depth').textContent = state.hipHeight?.toFixed(2) ?? '--';
     $('tune-facing').textContent = state.facing?.toFixed(2) ?? '--';
 
-    const badge = $('detect-badge');
-    badge.textContent = !state.cameraOn ? 'STANDBY' : state.angle ? 'DETECTED' : 'NO BODY';
-    badge.classList.toggle('on', Boolean(state.angle));
+    renderStatus();
 
     // 입력 중인 칸은 서버 값으로 덮어쓰지 않음
     if (document.activeElement !== $('bib-input')) $('bib-input').value = state.bib;
@@ -571,7 +586,7 @@ async function adjustReps(path) {
     render();
 }
 
-all('.mode-start').forEach((btn) => btn.addEventListener('click', () => openBoard(btn.dataset.mode)));
+all('.mode-card').forEach((btn) => btn.addEventListener('click', () => openBoard(btn.dataset.mode)));
 all('.tab').forEach((btn) => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
 /** 카메라가 켜져 있으면 실수로 판정이 끊기지 않게 확인한다 */
 function confirmHome() {
@@ -602,7 +617,7 @@ $('keypoints-btn').addEventListener('click', () => {
 $('no-rep-btn').addEventListener('click', () => adjustReps('/api/no-rep'));
 $('add-rep-btn').addEventListener('click', () => adjustReps('/api/add-rep'));
 $('reset-btn').addEventListener('click', () => {
-    if (!confirm('반복 횟수를 리셋하시겠습니까?')) return;
+    if (!confirm('개수를 리셋하시겠습니까?')) return;
     state.unbroken = false;
     resetTimer();
     adjustReps('/api/reset-counter');
@@ -658,6 +673,44 @@ $('bib-input').addEventListener('change', async (e) => {
     e.target.blur();
     render();
 });
+
+// 사용법 안내: 이 기기에서 처음 접속하면 열고, 닫은 뒤에는 ? 버튼으로만 연다
+const GUIDE_KEY = 'absc-guide-seen';
+const guideSlides = all('.guide-slide');
+let guideStep = 0;
+
+function showGuideStep(step) {
+    const last = guideSlides.length - 1;
+    guideStep = step;
+    guideSlides.forEach((slide, i) => { slide.hidden = i !== step; });
+    all('.guide-dots i').forEach((dot, i) => dot.classList.toggle('on', i === step));
+    $('guide-prev').hidden = step === 0;
+    $('guide-skip').style.visibility = step === last ? 'hidden' : 'visible';
+    $('guide-next').textContent = step === last ? '시작하기' : '다음';
+}
+
+function openGuide() {
+    showGuideStep(0);
+    $('guide').showModal();
+    $('guide-next').focus();
+}
+
+function guideSeen() {
+    try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch (error) { return false; }
+}
+
+all('.guide-open').forEach((btn) => btn.addEventListener('click', openGuide));
+$('guide-skip').addEventListener('click', () => $('guide').close());
+$('guide-prev').addEventListener('click', () => showGuideStep(guideStep - 1));
+$('guide-next').addEventListener('click', () => {
+    if (guideStep < guideSlides.length - 1) showGuideStep(guideStep + 1);
+    else $('guide').close();
+});
+// 건너뛰기, 시작하기, Esc 모두 여기를 거친다
+$('guide').addEventListener('close', () => {
+    try { localStorage.setItem(GUIDE_KEY, '1'); } catch (error) { /* 저장이 막힌 브라우저 */ }
+});
+if (!guideSeen()) openGuide();
 
 // 새로고침해도 횟수, 목표, 배번을 이어서 표시
 (async function initialize() {
